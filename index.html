@@ -28,14 +28,23 @@
         height: 100vh;
         height: 100dvh;
         display: grid;
+        grid-template-columns: minmax(0, 1fr);
         place-items: center;
+        padding: env(safe-area-inset-top) env(safe-area-inset-right)
+          env(safe-area-inset-bottom) env(safe-area-inset-left);
         overflow: hidden;
         background: #100e20;
       }
       canvas {
         display: block;
         width: min(100vw, 177.77778vh);
-        width: min(100vw, 177.77778dvh);
+        width: min(
+          100%,
+          calc(
+            (100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)) *
+              16 / 9
+          )
+        );
         height: auto;
         aspect-ratio: 16/9;
         image-rendering: pixelated;
@@ -85,8 +94,10 @@
       <p id="help" class="sr">
         Elige con las flechas y confirma con Intro. Camina con izquierda y
         derecha. Mantén Espacio para entrar y suelta cuando ambos miréis al
-        mismo lado. En La estela, camina con las cuatro flechas o toca un
-        destino. Z deshace unos pasos. Escape abre la pausa y M alterna el
+        mismo lado. En La ola, sigue la flecha. Si la luz baja, mantén también
+        Espacio y suelta al recuperar el apoyo. En La estela, camina con las
+        cuatro flechas o toca un destino. Z deshace unos pasos. R repite la
+        jugada y C salta al momento clave. Escape abre la pausa y M alterna el
         sonido.
       </p>
       <div class="sr" id="status" role="status" aria-live="polite"></div>

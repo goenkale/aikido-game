@@ -62,23 +62,47 @@ Maai.paint = (() => {
     text(p, "Ver resultado  →", 491, 272, gold, "right");
     ctx.globalAlpha = 1;
   }
-  function failure(g) {
+  function failure(g, pointer) {
     if (g.trail) return Maai.trail.errors[g.error];
-    if (g.wave) return Maai.wave.errors[g.error];
+    if (g.wave) return Maai.wave.explain(g.error, pointer);
     return (g.isUke ? Maai.echo.errors : messages)[g.error];
   }
-  function wavePrompt(g, held) {
+  const waveInstructions = (pointer) =>
+    pointer
+      ? [
+          "Sigue la luz a cada lado.",
+          "Si sigue alta, mantén Paso.",
+          "Si baja, mantén Ukemi.",
+          "Suelta al volver a pisar.",
+        ]
+      : [
+          "Sigue la luz con la flecha.",
+          "Si baja, mantén también",
+          "Espacio hasta volver a pisar.",
+          "En pantalla, mantén Ukemi.",
+        ];
+  function wavePrompt(g, held, pointer) {
     const arrow = g.flow > 0 ? "→" : "←";
     if (g.phase === "listen") return "Observa la luz entre las manos.";
     if (g.phase === "lead") {
       if (g.pending > 0) return "Añade la flecha que sigue la luz.";
       if (!g.ready || !g.hints) return "Sigue el movimiento de las manos.";
+      if (pointer)
+        return (
+          (g.lower
+            ? "La luz baja. Mantén Ukemi  "
+            : "Luz alta. Mantén Paso  ") + arrow
+        );
       if (!g.lower) return "Luz alta. Solo un paso  " + arrow;
       return "La luz baja. Mantén  " + arrow + " + Espacio";
     }
     if (g.phase === "roll") {
-      if (!held) return "Mantén Espacio o Ukemi para seguir.";
-      if (g.hints && g.aligned) return "¡Apoyo! Suelta Espacio o Ukemi.";
+      if (!held)
+        return pointer
+          ? "Mantén Seguir  " + arrow
+          : "Mantén Espacio para seguir.";
+      if (g.hints && g.aligned)
+        return pointer ? "¡Apoyo! Suelta el botón." : "¡Apoyo! Suelta Espacio.";
       return "Mantén hasta recuperar el apoyo.";
     }
     if (g.phase === "rise") return "Vuelve a mirar a tu pareja.";
@@ -97,9 +121,9 @@ Maai.paint = (() => {
     if (g.required === "surge") return "Espera fuera hasta que acelere.";
     return "Elige cuándo avanzar al aro.";
   }
-  function prompt(g, held) {
+  function prompt(g, held, pointer) {
     if (g.trail) return Maai.garden.prompt(g);
-    if (g.wave) return wavePrompt(g, held);
+    if (g.wave) return wavePrompt(g, held, pointer);
     if (g.isUke) {
       const arrow = (direction) => (direction < 0 ? "←" : "→");
       if (g.phase === "invite")
@@ -119,7 +143,10 @@ Maai.paint = (() => {
     }
     const on = g.brighter;
     if (g.phase === "turn") {
-      if (!held) return "Vuelve a mantener Espacio para seguir.";
+      if (!held)
+        return pointer
+          ? "Mantén pulsado Seguir."
+          : "Vuelve a mantener Espacio para seguir.";
       if (g.aligned && on) return "¡Suelta!  Ya miráis al mismo lado.";
       return on ? "Mantén y acompaña el giro." : "Suelta al completar el giro.";
     }
@@ -136,7 +163,10 @@ Maai.paint = (() => {
         return g.player > g.pool
           ? "←  Camina hasta el aro de luz."
           : "Camina hasta el aro de luz.  →";
-      if (on && g.ready) return "Mantén Espacio para entrar.";
+      if (on && g.ready)
+        return pointer
+          ? "Mantén pulsado Entrar."
+          : "Mantén Espacio para entrar.";
       if (g.response === "brake" && !g.speed)
         return "Has llegado pronto. Tu pareja frena.";
       if (g.response === "surge") return "Tu pareja acelera. Elige la entrada.";
@@ -251,10 +281,9 @@ Maai.paint = (() => {
       text(p, "PRÁCTICA DE UKE", 53, 29, gold, "left", 2);
       text(p, "LA OLA", 27, 49, ivory, "left", 2, 1, 2);
       box(28, 74, 164, 1, "#965653");
-      text(p, "Sigue la luz con la flecha.", 27, 88, ivory);
-      text(p, "Si baja, mantén también", 27, 102, ivory);
-      text(p, "Espacio hasta volver a pisar.", 27, 116, ivory);
-      text(p, "En pantalla, mantén Ukemi.", 27, 134, gold);
+      waveInstructions(app.pointer).forEach((line, i) =>
+        text(p, line, 27, i === 3 ? 134 : 88 + 14 * i, i === 3 ? gold : ivory),
+      );
       items.forEach((_, i) => row(i, 27, 159 + i * 27, 155, 25));
       const note =
         data.school === null
@@ -281,7 +310,8 @@ Maai.paint = (() => {
             ? "Soltar"
             : "Mantener"
           : demo.phase === "lead" && demo.ready
-            ? arrow + (demo.lower ? " + Espacio" : " Paso")
+            ? arrow +
+              (demo.lower ? (app.pointer ? " Ukemi" : " + Espacio") : " Paso")
             : demo.phase === "lit" || demo.phase === "rise"
               ? "Recuperar la postura"
               : "Observar";
@@ -304,7 +334,7 @@ Maai.paint = (() => {
     if (screen === "review") {
       const replay = app.review,
         f = replay.current;
-      const [tip, good] = Maai.replay.read(f);
+      const [tip, good] = Maai.replay.read(f, app.pointer);
       const actorTime = replay.cursor / Maai.replay.RATE;
       if (f.trail)
         Maai.garden.scene(
@@ -631,9 +661,9 @@ Maai.paint = (() => {
         for (let i = 0; i < 20; i++)
           sparkle(x + sin(i * 2.7) * g.age * 41, y + ((i * 7) % 39), gold, 1);
       }
-      let message = prompt(g, app.holding);
+      let message = prompt(g, app.holding, app.pointer);
       if (g.phase === "miss") {
-        const [title, tip] = failure(g);
+        const [title, tip] = failure(g, app.pointer);
         const w = width(tip) + 30;
         box(256 - w / 2, 47, w, 44, "#191226f5");
         box(256 - w / 2, 47, w, 1, g.repeated ? gold : red);
@@ -897,5 +927,5 @@ Maai.paint = (() => {
     }
     return buttons;
   }
-  return { draw, prompt, failure };
+  return { draw, prompt, failure, waveInstructions };
 })();

@@ -56,6 +56,9 @@ Maai.replay = (() => {
             ? "turn"
             : "approach";
       f.walking = false;
+      // The live getter switches off as soon as the movement resolves.
+      // Review renders the original pose, including its directional cue.
+      if (g.wave && f.phase === "lead") f.ready = f.lead >= Maai.wave.OPEN;
     }
     return f;
   }
@@ -83,8 +86,11 @@ Maai.replay = (() => {
       // Capture the first playable frame even if the player reacts before
       // the next sample. C must be able to find both cues at any refresh rate.
       const cue =
-        g.wave && ((g.ready && !last?.ready) || (g.aligned && !last?.aligned));
-      if (!end && last && !cue && this.elapsed < 1 / RATE) return;
+        g.phase !== last?.phase ||
+        (g.ready && !last?.ready) ||
+        (g.aligned && !last?.aligned) ||
+        (g.response && !last?.response);
+      if (!end && !cue && this.elapsed < 1 / RATE) return;
       this.elapsed %= 1 / RATE;
       // Retain the movement leading into a guided stop, however long one waits.
       if (
@@ -186,7 +192,7 @@ Maai.replay = (() => {
       if (this.progress >= 1) this.seek(1);
     }
   }
-  function read(f) {
+  function read(f, pointer = false) {
     if (f.trail) {
       if (f.error) return [Maai.trail.errors[f.error][1], false];
       if (f.phase === "lit")
@@ -197,12 +203,13 @@ Maai.replay = (() => {
       return ["Avanza hasta un costado de tu pareja.", false];
     }
     if (f.wave) {
+      if (f.error) return [Maai.wave.explain(f.error, pointer)[1], false];
       if (f.phase === "rise") return ["Ya recuperas la postura.", false];
       if (f.phase === "roll") {
         if (f.aligned) return ["Vuelve el apoyo. Aquí puedes soltar.", true];
         if (f.roll > Maai.wave.CLOSE)
           return ["Los pies ya se habían apoyado.", false];
-        return ["El movimiento continúa. Mantén Espacio.", false];
+        return ["El movimiento continúa. Sigue pulsando.", false];
       }
       if (!f.ready) return ["Todavía no se distingue el gesto.", false];
       const arrow = f.flow < 0 ? "←" : "→";

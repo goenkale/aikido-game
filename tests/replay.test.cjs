@@ -103,3 +103,71 @@ test("An early attempt stops at its actual end without inventing a valid opportu
   assert.equal(game.review.progress, 1);
   assert.equal(game.review.current.error, "early");
 });
+
+require("../src/wave.js");
+function cue(step) {
+  const app = new Game();
+  app.wave(false, 1, [Maai.wave.SCHOOL[step]]);
+  for (let i = 0; i < 300 && !app.level.ready; i++) app.tick(1 / 120);
+  assert(app.level.ready);
+  return app;
+}
+test("Review of a short step retains the visible direction all the way to the last frame", () => {
+  const app = cue(2);
+  app.down("right", "right");
+  app.tick(1);
+  assert.equal(app.level.phase, "lit");
+  app.activate("watch");
+  app.review.seek(1);
+  const last = app.review.current;
+  assert.equal(last.ready, true);
+  assert.match(Maai.replay.read(last)[0], /Un paso basta.*→/);
+  app.activate("focus");
+  assert.equal(app.review.focus.label, "Paso");
+});
+test("An immediate release retains the attempted roll and distinguishes the mistake from its cue", () => {
+  for (const [action, error] of [
+    ["roll-right", "short"],
+    ["roll-left", "direction"],
+    ["action", "alone"],
+  ]) {
+    const app = cue(0);
+    app.down("hand", action);
+    app.up("hand");
+    app.activate("watch");
+    app.review.seek(1);
+    assert.equal(app.review.current.error, error);
+    assert.deepEqual(Maai.replay.read(app.review.current), [
+      Maai.wave.errors[error][1],
+      false,
+    ]);
+    if (error === "short") assert.equal(app.review.frames.at(-2).phase, "roll");
+    app.activate("focus");
+    assert.equal(app.review.focus.label, "Descenso");
+    assert(Maai.replay.read(app.review.current)[1]);
+  }
+});
+test("A paused two-key ukemi never consumes a delayed direction and C finds the first actual landing", () => {
+  const app = cue(0);
+  app.down("space", "action");
+  app.pause();
+  assert.equal(app.level.pending, 0);
+  app.up("space");
+  app.activate("resume");
+  app.down("right", "right");
+  app.tick(0.25);
+  assert.equal(app.level.phase, "lead");
+  app.down("space", "action");
+  for (let i = 0; i < 300 && !app.level.aligned; i++) app.tick(1 / 120);
+  assert(app.level.aligned);
+  const roll = app.level.roll;
+  app.up("space");
+  app.up("right");
+  app.tick(0.8);
+  app.activate("watch");
+  app.activate("focus");
+  assert.equal(app.review.focus.label, "Apoyo");
+  assert.equal(app.review.current.roll, roll);
+  app.activate("left");
+  assert.equal(app.review.current.aligned, false);
+});

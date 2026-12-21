@@ -25,6 +25,18 @@ Maai.wave = (() => {
     short: ["Aún en el aire", "Suelta Espacio al volver los pies al tatami."],
     late: ["Ya tenías apoyo", "Suelta al ver los pies en el tatami."],
   };
+  const touchTips = {
+    level: "Con la luz alta, mantén el botón Paso.",
+    alone: "Mantén el botón Ukemi del lado de la flecha.",
+    missed: "Al bajar la luz, mantén Ukemi en esa dirección.",
+    still: "Si la luz sigue alta, mantén Paso hacia ese lado.",
+    short: "Suelta al volver los pies al tatami.",
+  };
+  function explain(code, pointer) {
+    return pointer && touchTips[code]
+      ? [errors[code][0], touchTips[code]]
+      : errors[code];
+  }
   function sequence(random = Math.random) {
     // Two shuffled sets. A retry preserves the exact same cue and pace.
     const steps = [];
@@ -289,5 +301,5 @@ Maai.wave = (() => {
       }
     }
   }
-  return { Wave, SCHOOL, OPEN, LAND, CLOSE, sequence, errors };
+  return { Wave, SCHOOL, OPEN, LAND, CLOSE, sequence, errors, explain };
 })();

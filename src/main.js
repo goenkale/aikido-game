@@ -9,6 +9,7 @@
     storage = window.localStorage;
   } catch {}
   const app = new Maai.game.Game(storage, sounds.play);
+  app.pointer = !!window.matchMedia?.("(pointer: coarse)").matches;
   const stage = canvas.parentElement;
   app.fullscreen = !!(document.fullscreenEnabled && stage.requestFullscreen);
   const map = {
@@ -32,8 +33,8 @@
     let label =
       app.screen === "play"
         ? level.error
-          ? Maai.paint.failure(level).join(". ")
-          : Maai.paint.prompt(level, app.holding)
+          ? Maai.paint.failure(level, app.pointer).join(". ")
+          : Maai.paint.prompt(level, app.holding, app.pointer)
         : app.items[app.selected]?.[1];
     if (app.screen === "book")
       label = Maai.game.pages[app.page].body.join(" ") + " " + label;
@@ -50,10 +51,13 @@
         label;
     if (app.screen === "wave")
       label =
-        "La ola. Sigue la luz con la flecha. Si baja, mantén también Espacio y suelta cuando vuelvas a apoyar los pies. " +
+        "La ola. " +
+        Maai.paint.waveInstructions(app.pointer).join(" ") +
+        " " +
         label;
     if (app.screen === "review")
-      label = "Repetición. " + Maai.replay.read(app.review.current)[0];
+      label =
+        "Repetición. " + Maai.replay.read(app.review.current, app.pointer)[0];
     if (label !== announce) {
       status.textContent = label;
       announce = label;
@@ -85,6 +89,8 @@
   window.addEventListener("keydown", (event) => {
     if (event.metaKey || event.ctrlKey || event.altKey) return;
     const code = event.code;
+    if (map[code] || ["Enter", "NumpadEnter", "KeyZ"].includes(code))
+      app.pointer = false;
     if (code === "KeyC" && app.screen === "review") {
       event.preventDefault();
       if (!event.repeat) activate("focus");
@@ -187,6 +193,7 @@
     canvas.focus({ preventScroll: true });
     const id = region(event);
     if (!id) return;
+    app.pointer = true;
     if (id === "floor") {
       canvas.setPointerCapture(event.pointerId);
       sounds.start(app.data.sound);
