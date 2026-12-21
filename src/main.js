@@ -28,7 +28,7 @@
     let label =
       app.screen === "play"
         ? level.error
-          ? Maai.tide.messages[level.error].join(". ")
+          ? Maai.paint.failure(level).join(". ")
           : Maai.paint.prompt(level, app.holding)
         : app.items[app.selected]?.[1];
     if (app.screen === "book")

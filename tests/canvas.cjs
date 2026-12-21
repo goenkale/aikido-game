@@ -77,7 +77,7 @@ function shot(name) {
 tick();
 label(/Comenzar/);
 shot("home");
-touch(117, 198);
+touch(117, 212);
 lift();
 label(/chaqueta/);
 key("ArrowRight");
@@ -88,6 +88,7 @@ key("Enter");
 label(/Sonido/);
 shot("options");
 key("Escape");
+key("ArrowUp");
 key("ArrowUp");
 key("ArrowUp");
 key("Enter");
@@ -158,8 +159,48 @@ assert(store.size);
 key("Enter");
 label(/Camina/);
 shot("wind");
+key("KeyP");
+key("ArrowUp");
+key("Enter");
+touch(116, 188);
+lift();
+label(/Eres uke/);
+shot("echo");
+touch(430, 265);
+tick(19);
+lift();
+label(/Contacto/);
+shot("connect");
+until(/rompió/);
+shot("lost");
+key("Space");
+label(/Eres uke/);
+down("ArrowRight");
+tick(30);
+up("ArrowRight");
+label(/Falta espacio/);
+key("Space");
+touch(433, 265);
+tick(19);
+lift();
+// React only to the same words and arrows available to the player.
+for (let i = 0; i < 1000 && !/Cambiar de lado/.test(status.textContent); i++) {
+  const text = status.textContent;
+  assert.doesNotMatch(text, /Falta espacio|rompió/);
+  if (text.includes("→")) {
+    down("ArrowRight");
+    tick(2);
+    up("ArrowRight");
+  } else if (text.includes("←")) {
+    down("ArrowLeft");
+    tick(2);
+    up("ArrowLeft");
+  } else tick(1, 80);
+}
+label(/Cambiar de lado/);
+shot("echo-result");
+key("Enter");
+label(/←/);
 const pixels = canvas.getContext("2d").getImageData(0, 0, 512, 288).data;
 assert(new Set(new Uint32Array(pixels.buffer)).size > 500);
-console.log(
-  "Canvas, menu, keyboard, touch, pause, recovery and first chapter OK",
-);
+console.log("Canvas, menús, entradas, pausa, primer capítulo y El eco OK");

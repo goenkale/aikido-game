@@ -12,6 +12,10 @@ Abre **[index.html](index.html)** en un navegador de escritorio desde una copia 
 
 Un encuentro enciende un farol. La precisión de los pies, la entrada y el final puede darte además una grulla. Los dos primeros encuentros esperan tu decisión. Si te atascas, la ayuda vuelve después de dos errores. Puedes desactivarla o bajar el ritmo en Ajustes.
 
+### El eco · Uke
+
+En la portada puedes elegir **El eco** desde el principio. Tú inicias el encuentro. Usa solo las flechas de movimiento y mantén una luz entre las manos de ambos, acercándote o cediendo terreno. Una luz dorada indica una separación estable, el azul pide acercarse y el rojo pide espacio. Las pistas de texto y los gestos también indican qué ocurre. Tras cinco tramos puedes probar desde el otro lado.
+
 | Acción | Teclado | Ratón o pantalla táctil |
 | --- | --- | --- |
 | Elegir y confirmar | Flechas e Intro | Pulsa la opción |

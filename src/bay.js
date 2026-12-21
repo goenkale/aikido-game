@@ -41,6 +41,18 @@ Maai.bay = (() => {
       peaks: ["#45658c", "#334e79", "#212f5d", "#171f40"],
       water: ["#6c9eb5", "#375482", "#21345e", "#131c3e"],
     },
+    {
+      sky: ["#1a415b", "#438392", "#8cc1b5", "#ffcd94", "#fff0bb"],
+      sun: "#fffbd3",
+      sy: 114,
+      r: 27,
+      shine: "#ffda94",
+      light: "#ffdf8a",
+      cloud: "#66959b",
+      rim: "#fff0cd",
+      peaks: ["#c29489", "#836f80", "#426073", "#273048"],
+      water: ["#fca57c", "#619196", "#34687d", "#20334b"],
+    },
   ];
   function horizon(p, n) {
     const { box, poly, line, oval, grad, glow, ctx } = p;
@@ -48,7 +60,7 @@ Maai.bay = (() => {
       b = palettes[n];
     grad(0, 0, W, SEA + 2, b.sky);
     glow(SUN, b.sy, 131, b.shine, 0.63);
-    if (n > 0)
+    if (n === 1 || n === 2)
       for (let i = 0; i < 165; i++) {
         let x = rand(W),
           y = rand(110);
@@ -367,8 +379,8 @@ Maai.bay = (() => {
     const { box, line, poly, glow, grad } = p;
     const rand = random(303),
       shade = "#17152a";
-    const colors = ["#b06651", "#925062", "#4b4d6e"];
-    const warm = ["#ffbf6a", "#ed956d", "#83aaa9"][n];
+    const colors = ["#b06651", "#925062", "#4b4d6e", "#865d53"];
+    const warm = ["#ffbf6a", "#ed956d", "#83aaa9", "#ffd285"][n];
     box(0, 199, W, H - 199, shade);
     for (let j = 0; j < 8; j++) {
       let y = 200 + 5 * j + j * j * 0.35,
@@ -434,6 +446,7 @@ Maai.bay = (() => {
       ["#341431", "#651633", "#a52538", "#d63a31", "#f76332", "#ffa048"],
       ["#241435", "#4d1639", "#81163a", "#ba283b", "#e84636", "#fe7e43"],
       ["#100f2b", "#271939", "#4c1c47", "#712149", "#99314f", "#cb4959"],
+      ["#152637", "#193746", "#245253", "#487456", "#99a751", "#efbd64"],
     ][n];
     function cluster(x, y, w, h) {
       const layer = rand() > 0.33 ? 1 : 0;

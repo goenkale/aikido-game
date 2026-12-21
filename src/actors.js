@@ -520,7 +520,54 @@ Maai.actors = (() => {
     sleeve(p, lean - 6, neck + 6, nearHand[0], nearHand[1], outfit, false);
     ctx.restore();
   }
+  function echo(p, g, t) {
+    const { oval, glow, box, sparkle } = p;
+    const contact = g.phase === "follow" || g.phase === "lit";
+    const mid = (g.player + g.partner) * 0.5;
+    const y = 170 + round(2 * sin(t * 3));
+    const color = g.stable ? "#fff5b4" : g.offset > 0 ? "#84f4ff" : "#ff6238";
+    const bow = g.finished ? min(1, g.age * 2) : 0;
+    const ext = clamp(g.gap / 2, 19, 40);
+    for (let partner of [true, false]) {
+      const x = partner ? g.partner : g.player;
+      const dir = partner ? -g.dir : g.dir;
+      oval(x, 224, 31, 5, "#160d2475");
+      oval(x, 224, 24, 3, "#140c206d");
+      body(p, {
+        x,
+        y: 224,
+        dir,
+        partner,
+        t,
+        walk: (partner ? g.travel : g.distance) * 0.14,
+        step: partner ? clamp(abs(g.pace) / 45, 0, 1) : Number(g.walking),
+        hand: contact ? { x: x + dir * (ext - 2), y } : null,
+        bow,
+      });
+    }
+    if (contact) {
+      for (let i = 0; i < 20; i++) {
+        const k = i / 20;
+        const x = mid + (k - 0.5) * (g.gap - 2 * ext);
+        box(
+          x,
+          y + sin(k * PI) * (g.offset > 0 ? g.offset * 0.21 : 0),
+          2,
+          1,
+          color,
+        );
+      }
+      glow(mid, y, 18, g.stable ? "#ffbb39" : color, 0.83);
+      if (g.stable) sparkle(mid, y, "#fffada", 4);
+      else {
+        const d = abs(g.offset) * 0.24;
+        sparkle(mid - d, y, color, 2);
+        sparkle(mid + d, y, color, 2);
+      }
+    }
+  }
   function draw(p, g, t) {
+    if (g?.isUke) return echo(p, g, t);
     const { oval, glow, sparkle, ctx, line } = p;
     const phase = g?.phase,
       travel = g?.travel || 0;

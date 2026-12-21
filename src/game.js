@@ -52,11 +52,22 @@ Maai.game = (() => {
       sub: "La práctica compartida",
       body: [
         "Uke inicia el acercamiento. Tú respondes como",
-        "tori. En el dojo se intercambian estos papeles.",
-        "Aquí cambiáis de lado y conserváis el papel.",
-        "Las luces y las grullas son reglas del juego.",
+        "tori en los tres capítulos de la bahía.",
+        "En El eco los papeles se invierten.",
+        "En el dojo practicamos desde ambos lados.",
       ],
       tip: "El juego no sustituye la práctica supervisada.",
+    },
+    {
+      head: "El eco",
+      sub: "Práctica de uke",
+      body: [
+        "Tú inicias el encuentro. Mantén la luz entre",
+        "las manos dando pasos cortos con tu pareja.",
+        "Si te acercas demasiado, cede espacio.",
+        "Si se aleja, acompaña su desplazamiento.",
+      ],
+      tip: "Cinco tramos. Usa solo las flechas para moverte.",
     },
   ];
   function progress() {
@@ -64,6 +75,8 @@ Maai.game = (() => {
       cleared: 0,
       cranes: [0, 0, 0],
       chains: [0, 0, 0],
+      echo: 0,
+      mirror: false,
       sound: true,
       guide: true,
       slow: false,
@@ -75,7 +88,13 @@ Maai.game = (() => {
     try {
       const raw = JSON.parse(storage.getItem(SAVE));
       if (!raw) return data;
-      for (let k of ["sound", "guide", "slow", "calm"])
+      if (
+        Number.isInteger(raw.echo) &&
+        raw.echo >= 0 &&
+        raw.echo <= Maai.echo.paths.length
+      )
+        data.echo = raw.echo;
+      for (let k of ["sound", "guide", "slow", "calm", "mirror"])
         if (typeof raw[k] === "boolean") data[k] = raw[k];
       if (
         Number.isInteger(raw.cleared) &&
@@ -134,6 +153,7 @@ Maai.game = (() => {
               "play",
             ],
             ["chapters", "Capítulos", "gate"],
+            ["echo", "El eco · Uke", "crane"],
             ["book", "Cuaderno", "book"],
             ["options", "Ajustes", "gear"],
           ];
@@ -150,7 +170,10 @@ Maai.game = (() => {
         case "paused":
           return [
             ["resume", "Seguir", "play"],
-            ["retry", "Reiniciar capítulo"],
+            [
+              "retry",
+              this.level.isUke ? "Reiniciar práctica" : "Reiniciar capítulo",
+            ],
             ["book", "Cuaderno", "book"],
             ["options", "Ajustes", "gear"],
             ["home", "Portada", "back"],
@@ -170,6 +193,12 @@ Maai.game = (() => {
             ["back", "Volver", "back"],
           ];
         case "result":
+          if (this.level.isUke)
+            return [
+              ["echo", "Cambiar de lado", "play"],
+              ["retry", "Repetir"],
+              ["home", "Portada", "back"],
+            ];
           return [
             [
               this.level.index < chapters.length - 1 ? "continue" : "home",
@@ -192,9 +221,19 @@ Maai.game = (() => {
       this.selected = selected;
     }
     start(index) {
-      if (index < 0 || index >= chapters.length || index > this.data.cleared)
+      if (
+        !Number.isInteger(index) ||
+        index < 0 ||
+        index >= chapters.length ||
+        index > this.data.cleared
+      )
         return;
       this.level = new Tide(index, this.data);
+      this.go("play");
+      this.sound("bell");
+    }
+    echo(side = this.data.mirror ? -1 : 1) {
+      this.level = new Maai.echo.Echo(this.data, side);
       this.go("play");
       this.sound("bell");
     }
@@ -252,14 +291,16 @@ Maai.game = (() => {
           if (!g.guide) g.waitForFeet = false;
         }
         if (id === "sound") this.play(d.sound ? "unmute" : "mute");
-      } else if (id === "start") return this.start(d.cleared % chapters.length);
+      } else if (id === "echo") return this.echo();
+      else if (id === "start") return this.start(d.cleared % chapters.length);
       else if (id === "chapters")
         this.go("chapters", Math.min(d.cleared, chapters.length - 1));
       else if (id.startsWith("chapter")) return this.start(Number(id.slice(7)));
       else if (id === "home") {
         this.level = null;
         this.go("home");
-      } else if (id === "retry") return this.start(g.index);
+      } else if (id === "retry")
+        return g.isUke ? this.echo(g.dir) : this.start(g.index);
       else if (id === "continue") return this.start(g.index + 1);
       else if (id === "resume") {
         // A paused held entry waits for a new press, never a phantom release.
@@ -289,7 +330,7 @@ Maai.game = (() => {
       if (g.phase === "turn" && !this.holding) return;
       const ready = g.ready,
         aligned = g.aligned;
-      while (dt > 0) {
+      while (dt > 1e-9) {
         const step = Math.min(1 / 120, dt);
         g.tick(step, this.axis);
         dt -= step;
@@ -301,13 +342,19 @@ Maai.game = (() => {
       for (const event of g.events.splice(0)) {
         if (event === "lit") this.sound(g.perfect ? "crane" : "lit");
         if (event === "turn" || event === "miss") this.sound(event);
+        if (event === "follow") this.sound("near");
       }
       if (g.finished) {
         const i = g.index,
           d = this.data;
-        d.cleared = Math.max(d.cleared, i + 1);
-        d.cranes[i] = Math.max(d.cranes[i], g.cranes);
-        d.chains[i] = Math.max(d.chains[i], g.longest);
+        if (g.isUke) {
+          d.echo = Math.max(d.echo, g.cranes);
+          d.mirror = g.dir > 0;
+        } else {
+          d.cleared = Math.max(d.cleared, i + 1);
+          d.cranes[i] = Math.max(d.cranes[i], g.cranes);
+          d.chains[i] = Math.max(d.chains[i], g.longest);
+        }
         this.save();
         this.go("result");
         this.sound("final");

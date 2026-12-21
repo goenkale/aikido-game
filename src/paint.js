@@ -17,7 +17,27 @@ Maai.paint = (() => {
   const { pages } = Maai.game;
   const { sin, cos, PI, round, max, abs } = Math;
   const mint = "#98f3cb";
+  function failure(g) {
+    return (g.isUke ? Maai.echo.errors : messages)[g.error];
+  }
   function prompt(g, held) {
+    if (g.isUke) {
+      const arrow = (direction) => (direction < 0 ? "←" : "→");
+      if (g.phase === "invite")
+        return "Eres uke. Acércate con la flecha " + arrow(g.dir);
+      if (g.phase === "follow") {
+        if (!g.stable) {
+          const d = Math.sign(g.offset) * g.dir;
+          return (
+            (g.offset > 0 ? "Recupera el contacto" : "Deja más espacio") +
+            (g.guide ? "  " + arrow(d) : ".")
+          );
+        }
+        if (g.age < 0.61 && g.done === 0)
+          return "¡Contacto! Ahora sigue a tu pareja.";
+        return "Mantén la luz entre las manos.";
+      }
+    }
     const on = g.brighter;
     if (g.phase === "turn") {
       if (!held) return "Vuelve a mantener Espacio para seguir.";
@@ -119,14 +139,29 @@ Maai.paint = (() => {
       inGame ? g.light : 0,
       wind,
       inGame
-        ? g.done +
+        ? g.isUke
+          ? g.done
+          : g.done +
             chapters.slice(0, g.index).reduce((a, c) => a + c.steps.length, 0)
         : data.cleared * 4,
     );
     if (screen === "play") {
       grad(0, 0, 512, 58, ["#100d23ef", "#1a13289a", "#21132800"]);
       grad(0, 236, 512, 52, ["#10102300", "#121123eb", "#100d20"]);
-      if (["approach", "miss"].includes(g.phase) || g.phase === "turn") {
+      if (g.isUke && g.assist && ["invite", "follow"].includes(g.phase)) {
+        const x = g.target;
+        const c = g.stable ? mint : gold;
+        glow(x, 226, 28, "#ffc450", 0.44);
+        for (let i = 0; i < 40; i++) {
+          const a = (i * PI) / 20;
+          box(x + cos(a) * 13, 224 + sin(a) * 6, 2, 1, c);
+        }
+        diamond(p, x, 236, c, 3);
+      }
+      if (
+        !g.isUke &&
+        (["approach", "miss"].includes(g.phase) || g.phase === "turn")
+      ) {
         const x = g.pool,
           r = g.chapter.radius + 4;
         const c = g.placed
@@ -155,7 +190,7 @@ Maai.paint = (() => {
           }
         }
       }
-      if (g.phase === "turn" || g.phase === "lit") {
+      if (!g.isUke && (g.phase === "turn" || g.phase === "lit")) {
         const c = g.entry + g.dir * 16;
         const a = g.phase === "lit" ? 1 : g.turn;
         const fade = ctx.globalAlpha;
@@ -185,13 +220,22 @@ Maai.paint = (() => {
         true,
       );
       title(p, 27, 42);
-      for (let i = 0; i < items.length; i++) row(i, 46, 133 + 27 * i, 151);
-      keys(35, 257, "↑ ↓", "Elegir");
-      keys(114, 257, "Enter", "Confirmar");
+      for (let i = 0; i < items.length; i++) row(i, 46, 127 + 25 * i, 151, 23);
+      keys(35, 262, "↑ ↓", "Elegir");
+      keys(114, 262, "Enter", "Confirmar");
       music(app.fullscreen ? 463 : 492, 20);
       if (app.fullscreen) tile("full", "full", 492, 20);
     } else if (screen === "play") {
-      text(p, "0" + (g.index + 1), 16, 16, gold, "left", 1, 1);
+      text(
+        p,
+        g.isUke ? "UKE" : "0" + (g.index + 1),
+        12,
+        16,
+        gold,
+        "left",
+        1,
+        1,
+      );
       diamond(p, 39, 19, gold, 2);
       text(p, g.chapter.name.toUpperCase(), 49, 16, ivory, "left", 1, 1);
       for (let i = 0; i < g.total; i++) {
@@ -208,11 +252,11 @@ Maai.paint = (() => {
       text(p, "× " + g.cranes, 414, 16, ivory);
       music(462, 19);
       tile("pause", "pause", 492, 19);
-      if (g.phase === "approach") {
+      if (g.phase === "approach" || g.phase === "invite") {
         let x = g.player;
         poly(ink, x - 6, 130, x + 6, 130, x, 138);
         poly("#ff5133", x - 4, 131, x + 4, 131, x, 136);
-        if (g.done === 0 && g.index === 0 && g.guide) {
+        if (g.done === 0 && (g.index === 0 || g.isUke) && g.guide) {
           box(x - 12, 115, 24, 13, ink);
           text(p, "TÚ", x, 118, ivory, "center", 1, 1);
         }
@@ -233,7 +277,7 @@ Maai.paint = (() => {
       }
       let message = prompt(g, app.holding);
       if (g.phase === "miss") {
-        const [title, tip] = messages[g.error];
+        const [title, tip] = failure(g);
         const w = width(tip) + 30;
         box(256 - w / 2, 47, w, 44, "#191226f5");
         box(256 - w / 2, 47, w, 1, red);
@@ -248,6 +292,13 @@ Maai.paint = (() => {
       }
       const inactive = g.phase === "lit" || g.phase === "return";
       if (inactive) ctx.globalAlpha = 0.54;
+      if (g.isUke && g.phase !== "miss") {
+        tile("left", "left", 79, 266, app.axis === -1, 18);
+        tile("right", "right", 433, 266, app.axis === 1, 18);
+        text(p, "←   PASOS CORTOS   →", 256, 263, ivory, "center", 2, 1);
+        ctx.globalAlpha = 1;
+        return buttons;
+      }
       tile("left", "left", 61, 266, app.axis === -1, 16);
       tile("right", "right", 101, 266, app.axis === 1, 16);
       text(p, "Caminar", 128, 263, soft);
@@ -269,7 +320,7 @@ Maai.paint = (() => {
       hit("action", 284, 247, 194, 41);
       ctx.globalAlpha = 1;
     } else if (screen === "chapters") {
-      panel("Capítulos", "Faroles encendidos en la bahía", 22, 267);
+      panel("Capítulos", "Récord de grullas por capítulo", 22, 267);
       for (let i = 0; i < chapters.length; i++) {
         const y = 86 + i * 40;
         row(i, 128, y, 191, 26);
@@ -333,11 +384,13 @@ Maai.paint = (() => {
       row(2, 178, 225, 156);
     } else if (screen === "result") {
       const last = g.index === chapters.length - 1;
-      const note = [
-        "La distancia cambia con cada paso.",
-        "Entrar también es tomar la iniciativa.",
-        "La última luz ya flota en la bahía.",
-      ][g.index];
+      const note = g.isUke
+        ? "Uke  ·  Récord de grullas " + data.echo + " / " + g.total
+        : [
+            "La distancia cambia con cada paso.",
+            "Entrar también es tomar la iniciativa.",
+            "La última luz ya flota en la bahía.",
+          ][g.index];
       panel(last ? "Entre mareas" : g.chapter.name, note, 23, 267, 340);
       for (let i = 0; i < g.total; i++)
         Maai.bay.lantern(
@@ -372,5 +425,5 @@ Maai.paint = (() => {
     }
     return buttons;
   }
-  return { draw, prompt };
+  return { draw, prompt, failure };
 })();

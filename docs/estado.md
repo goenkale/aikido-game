@@ -1,16 +1,16 @@
 # Estado · 21 de diciembre de 2026
 
-Primer corte jugable. Abrir `index.html`. Una campaña de tres capítulos con 15 encuentros. Menús, cuaderno, pausas, ayuda, sonido sintetizado, teclado, puntero y almacenamiento local.
+Abrir `index.html`. Una campaña de tres capítulos con 15 encuentros y una práctica como uke con 5 tramos, El eco. Menús, cuaderno, pausas, ayuda, sonido sintetizado, teclado, puntero y almacenamiento local. Primer corte jugable anterior a El eco en `c3f7f0f`.
 
 ## Verificación
 
-- Pasan 17 pruebas de reglas, campaña, pausa y persistencia con Node 24.
+- Pasan 24 pruebas de reglas, campaña, pausa y persistencia con Node 24. En El eco se ensayaron cinco intervalos de decisión, dos orientaciones y ambos ritmos. Se ajustó el inicio de la conexión al área visible y se suavizó la penalización cuando el jugador ya está corrigiendo. También se completaron los cinco tramos en Canvas y se inició la repetición desde el otro lado.
 - Se ejecutaron los scripts en el orden de index.html, con Canvas 2D real en Node, un entorno simulado de eventos y reloj controlado. Se completó La orilla y se llegó a El viento. Se revisaron fotogramas de las escenas, el contacto, el giro, el error, la portada, el cuaderno, los ajustes y el final del capítulo.
 - El entorno de esta sesión no permite servir HTTP local ni abrir archivos locales en el navegador integrado. Faltan una partida en navegador real, una prueba de escucha y una prueba en móvil físico. Las pruebas sintéticas no acreditan el aprendizaje ni la diversión.
 
 ## Próxima iteración
 
-Probar si se puede completar la campaña esperando siempre la misma señal. Dar más peso a la lectura de la pareja durante el giro y explorar el papel de uke. Revisar la interfaz y el ritmo sin ayudas. Mantener el primer corte recuperable.
+Revisar el aprendizaje de los errores de distancia durante el giro. Observar si las pistas se pueden retirar y si los jugadores leen la intención de su pareja al cambiar de ritmo.
 
 ## Repositorio
 
