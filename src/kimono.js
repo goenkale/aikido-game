@@ -1,6 +1,6 @@
 "use strict";
 Maai.kimono = (() => {
-  const { add, sub, unit, dot, cross, lerp, axes, up } = Maai.rig;
+  const { add, sub, unit, dot, cross, lerp, axes, up, ramp, norm } = Maai.rig;
   const { palette } = Maai.relief;
   const white = palette("534760 8a8298 beb8bc f7e6cb fff9d9");
   const whiteTrim = palette("332c48 625b72 a19daa dddada fff6dc");
@@ -35,9 +35,51 @@ Maai.kimono = (() => {
     return { right: cross(along, front), up: along, forward: front };
   }
 
+  // Three joints per finger follow the other forearm, so that closing
+  // a grip seen from above still reads as a grip in the side view.
+  function fingers(pen, arm, side, basis, face, target) {
+    const { palm, grip } = arm;
+    const finger = place(palm, basis);
+    let wrap = 0,
+      arc;
+    if (target && grip) {
+      const offset = sub(palm, target.wrist);
+      wrap = grip * (1 - ramp(norm(offset), 6, 11));
+      const axis = unit(sub(target.wrist, target.elbow));
+      const tangent = unit(cross(axis, offset));
+      const radial = cross(tangent, axis);
+      arc = (d, a) =>
+        add(
+          add(add(target.wrist, axis, d), radial, 4.6 * Math.cos(a)),
+          tangent,
+          -side * 4.6 * Math.sin(a),
+        );
+    }
+    function curved(p, d, angle) {
+      return wrap ? lerp(p, arc(d, angle), wrap) : p;
+    }
+    for (let j = 0; j < 4; j++) {
+      const d = (j - 1.5) * side * 2.1,
+        l = 8.5 - Math.abs(j - 1) * 1.15;
+      const base = curved(finger(d, 1, 0), d, 0.42);
+      const joint = curved(finger(d, 3 + grip * 2, grip * -1.5), d, 1.14);
+      const end = curved(
+        finger(d * (1.15 - grip * 0.25), l - grip * 5, -1 - grip * 4.8),
+        d,
+        2.1,
+      );
+      const tip = curved(end, d, 2.7);
+      pen.tube(base, joint, 1.3, 1.25, face, basis.right, 6);
+      pen.tube(joint, end, 1.3, 1.15, face, basis.right, 6);
+      if (wrap > 0.01) pen.tube(end, tip, 1.15, 1, face, basis.right, 5);
+    }
+    const thumb = curved(finger(-side * 5, 4 - grip * 3, -3), -2, -1.7);
+    pen.tube(finger(-side * 3, -1, 0), thumb, 1.9, 1.45, face, basis.right, 6);
+  }
+
   function draw(pen, actor, partner, pose) {
     const { seam, quad, loft, tube, bulb } = pen;
-    const { basis, skull, hip, chest, neck, head, arms, legs } = actor;
+    const { basis, skull, hip, chest, head, arms, legs } = actor;
     const jacket = partner ? blue : white,
       collar = partner ? blueTrim : whiteTrim;
     const hakama = partner ? marine : indigo,
@@ -119,7 +161,7 @@ Maai.kimono = (() => {
     for (const s of [-1, 1]) {
       const i = (s + 1) / 2;
       const { root, knee, ankle, toe, yaw, tilt } = legs[i];
-      const { shoulder, elbow, wrist, palm, grip } = arms[i];
+      const { shoulder, elbow, wrist, palm } = arms[i];
       const shoe = axes(yaw, tilt);
       const ball = lerp(ankle, toe, 0.87);
       const toes = place(ball, shoe);
@@ -209,33 +251,16 @@ Maai.kimono = (() => {
       );
       seam();
       const hand = section(wrist, palm, right);
-      const finger = place(palm, hand);
       tube(wrist, palm, 3.5, 4.3, face, hand.right);
       bulb(palm, hand, 4.6, 4.8, 2.9, face, 8);
-      for (let j = 0; j < 4; j++) {
-        const d = (j - 1.5) * s * 2.1,
-          l = 8.5 - Math.abs(j - 1) * 1.15;
-        const tip = finger(d, 3 + grip * 2, grip * -1.5);
-        tube(finger(d, 1, 0), tip, 1.3, 1.2, face, hand.right, 5);
-        tube(
-          tip,
-          finger(d * (1.15 - grip * 0.25), l - grip * 5, -1 - grip * 4.8),
-          1.25,
-          1.1,
-          face,
-          hand.right,
-          5,
-        );
-      }
-      tube(
-        finger(-s * 3, -1, 0),
-        finger(-s * 5, 4 - grip * 3, -3),
-        1.9,
-        1.45,
-        face,
-        hand.right,
-        6,
-      );
+      const contactSide = pose.mirror ? 1 : 0;
+      const target =
+        i === contactSide
+          ? partner
+            ? pose.t.arms[1 - i]
+            : pose.u.arms[i]
+          : null;
+      fingers(pen, arms[i], s, hand, face, target);
     }
 
     seam();

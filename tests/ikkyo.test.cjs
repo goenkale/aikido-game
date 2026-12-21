@@ -109,3 +109,31 @@ test("Planted feet stay still during contact, entry and pin", () => {
     }
   }
 });
+
+test("Knees clear uke's controlled arm during descent, pin and release", () => {
+  const { dot, lerp, clamp } = Maai.rig;
+  function distance(p, a, b) {
+    const axis = sub(b, a);
+    const t = clamp(dot(sub(p, a), axis) / dot(axis, axis), 0, 1);
+    return gap(p, lerp(a, b, t));
+  }
+  for (let f = 110; f <= 245; f += 0.25) {
+    const { t, u } = pose(f);
+    const { shoulder, elbow, palm } = u.arms[0];
+    for (const { knee } of t.legs) {
+      const clearance = Math.min(
+        distance(knee, shoulder, elbow),
+        distance(knee, elbow, palm),
+      );
+      assert(
+        clearance > (f >= 154 && f <= 195 ? 22 : 18),
+        "knee against arm at " + f,
+      );
+      for (const leg of u.legs)
+        assert(
+          distance(knee, leg.knee, leg.ankle) > 15,
+          "legs crossed at " + f,
+        );
+    }
+  }
+});

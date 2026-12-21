@@ -4,7 +4,7 @@
 // The depth buffer (in screen pixels) also determines where to ink a seam.
 Maai.relief = (() => {
   const { W, H, surface } = Maai.pixel;
-  const { add, sub, mul, unit, cross, dot, norm, lerp } = Maai.rig;
+  const { add, sub, unit, cross, dot } = Maai.rig;
   const { floor, ceil, min, max, cos, sin, PI, abs, sqrt } = Math;
   const area = W * H;
   const depth = new Float32Array(area);
