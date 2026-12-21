@@ -582,17 +582,21 @@ Maai.paint = (() => {
       tile("pause", "pause", 492, 19);
       if (g.trail) {
         const info =
-          g.phase === "enter" && g.done === 0
-            ? "Toca el suelo o usa las flechas"
-            : g.phase === "carry"
-              ? "Flor " +
-                (g.flower + 1) +
-                " / " +
-                g.route.flowers.length +
-                "   ·   Sigue la luz"
-              : g.phase === "enter"
-                ? "Uke avanza cuando tú caminas"
-                : null;
+          g.phase === "lit" && g.previous
+            ? g.comparison()
+            : g.phase === "enter" && g.previous
+              ? "En rosa, tu recorrido anterior"
+              : g.phase === "enter" && g.done === 0
+                ? "Toca el suelo o usa las flechas"
+                : g.phase === "carry"
+                  ? "Flor " +
+                    (g.flower + 1) +
+                    " / " +
+                    g.route.flowers.length +
+                    "   ·   Sigue la luz"
+                  : g.phase === "enter"
+                    ? "Uke avanza cuando tú caminas"
+                    : null;
         if (info) {
           const w = width(info) + 14;
           box(256 - w / 2, 31, w, 14, "#0b172be8");
@@ -836,7 +840,10 @@ Maai.paint = (() => {
     } else if (screen === "result") {
       const last = g.index === chapters.length - 1;
       const note = g.trail
-        ? "Estanque  ·  Récord de grullas " + data.trail + " / " + g.total
+        ? "Estanque  ·  Récord de grullas " +
+          data[g.previous ? "opposite" : "trail"] +
+          " / " +
+          g.total
         : g.wave
           ? (g.free ? "Ronda libre" : "Escuela") +
             "  ·  Récord de grullas " +

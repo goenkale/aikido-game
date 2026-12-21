@@ -22,7 +22,14 @@ const canvas = Object.assign(createCanvas(512, 288), {
   }),
   addEventListener: on,
 });
+// Same free-round score and image sequence in both builds. A different
+// MAAI_SEED exercises a different sequence without altering the shipped game.
+let seed = Number(process.env.MAAI_SEED ?? 1604) >>> 0;
+const math = Object.create(Math);
+math.random = () =>
+  (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32;
 const runtime = vm.createContext({
+  Math: math,
   window: {
     addEventListener: on,
     localStorage: {
@@ -475,12 +482,12 @@ assert.equal(records.school, 6);
 key("Escape");
 garden();
 const after = JSON.parse([...store.values()][0]);
-assert.deepEqual({ ...after, trail: null }, records);
+assert.deepEqual({ ...after, trail: null, opposite: null }, records);
 const pixels = canvas.getContext("2d").getImageData(0, 0, 512, 288).data;
 assert(new Set(new Uint32Array(pixels.buffer)).size > 500);
 console.log(
   filename,
-  "· Canvas, campaña, Dos aguas, El eco, La ola, Ola libre y La estela OK",
+  "· Canvas, campaña, Dos aguas, El eco, La ola, Ola libre, La estela y Otra orilla OK",
 );
 
 function garden() {
@@ -555,45 +562,74 @@ function garden() {
   key("Escape");
   // Choose sides by the visible course. Touch the bright flower using
   // rendered pixels rather than reading a target from the game object.
-  for (const [i, [x, y, count]] of [
+  const round = (courses, opposite = false) => {
+    const labelName = opposite ? "return-" : "garden-";
+    for (const [i, [x, y, count]] of courses.entries()) {
+      label(opposite ? /sin pétalos/ : /Avanza hacia|Entra por un costado/);
+      tap(x, y);
+      until(/Lleva la luz/);
+      for (let n = 0; n < count; n++) {
+        shot(labelName + i + "-" + n);
+        const flower = mark(0xfffde4, 124, 70, 270, 160);
+        assert(
+          flower,
+          "Flower must be visible on course " + (i + 2) + ", target " + (n + 1),
+        );
+        tap(flower[0], flower[1] + 2);
+        // Petals are visited in order. Wait for the next burst of gold.
+        if (n + 1 === count) until(/grulla/);
+        else {
+          until(/Sigue la curva/);
+          for (let j = 0; j < 52; j++) {
+            const current = mark(0xfffde4, 124, 70, 270, 160);
+            if (
+              current &&
+              Math.hypot(current[0] - flower[0], current[1] - flower[1]) > 20
+            )
+              break;
+            tick();
+          }
+        }
+      }
+      tick(10);
+      shot(labelName + "lit" + i);
+      if (opposite) label(/La luz recorrió/);
+      until(
+        i === courses.length - 1
+          ? opposite
+            ? /Cruzar de nuevo/
+            : /Otra orilla/
+          : opposite
+            ? /sin pétalos/
+            : /Entra por un costado/,
+      );
+    }
+  };
+  round([
     [260, 124, 1],
     [300, 141, 2],
     [289, 169, 2],
     [294, 166, 3],
-  ].entries()) {
-    label(/Avanza hacia|Entra por un costado/);
-    tap(x, y);
-    until(/Lleva la luz/);
-    for (let n = 0; n < count; n++) {
-      shot("garden-" + i + "-" + n);
-      const flower = mark(0xfffde4, 124, 70, 270, 160);
-      assert(
-        flower,
-        "Flower must be visible on course " + (i + 2) + ", target " + (n + 1),
-      );
-      tap(flower[0], flower[1] + 2);
-      // Petals are visited in order. Wait for the next burst of gold.
-      if (n + 1 === count) until(/grulla/);
-      else {
-        until(/Sigue la curva/);
-        for (let j = 0; j < 52; j++) {
-          const current = mark(0xfffde4, 124, 70, 270, 160);
-          if (
-            current &&
-            Math.hypot(current[0] - flower[0], current[1] - flower[1]) > 20
-          )
-            break;
-          tick();
-        }
-      }
-    }
-    tick(10);
-    shot("garden-lit" + i);
-    until(i === 3 ? /Otra orilla/ : /Entra por un costado/);
-  }
+  ]);
   shot("garden-result");
   assert.equal(JSON.parse([...store.values()][0]).trail, 5);
   key("Enter");
-  label(/dos aros verdes/);
+  label(/sin pétalos/);
   shot("garden-opposite");
+  tap(262, 178);
+  until(/Mismo costado/);
+  shot("return-same");
+  key("KeyZ");
+  round(
+    [
+      [262, 124, 1],
+      [252, 124, 1],
+      [300, 161, 2],
+      [285, 171, 2],
+      [280, 174, 3],
+    ],
+    true,
+  );
+  shot("return-result");
+  assert.equal(JSON.parse([...store.values()][0]).opposite, 5);
 }

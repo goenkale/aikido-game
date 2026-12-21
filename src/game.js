@@ -124,6 +124,7 @@ Maai.game = (() => {
       school: null,
       free: null,
       trail: null,
+      opposite: null,
       mirror: false,
       sound: true,
       guide: true,
@@ -152,6 +153,7 @@ Maai.game = (() => {
         ["school", 6],
         ["free", 8],
         ["trail", Maai.trail?.paths.length ?? 5],
+        ["opposite", Maai.trail?.paths.length ?? 5],
       ])
         if (Number.isInteger(raw[k]) && raw[k] >= 0 && raw[k] <= limit)
           data[k] = raw[k];
@@ -283,7 +285,11 @@ Maai.game = (() => {
         case "result":
           if (this.level.trail)
             return [
-              ["other", "Otra orilla", "lotus"],
+              [
+                "other",
+                this.level.previous ? "Cruzar de nuevo" : "Otra orilla",
+                "lotus",
+              ],
               ["retry", "Repetir", "play"],
               ["home", "Portada", "back"],
             ];
@@ -367,8 +373,8 @@ Maai.game = (() => {
       this.go("play");
       this.sound("bell");
     }
-    trail(mirror = false) {
-      this.level = new Maai.trail.Trail(this.data, mirror);
+    trail(mirror = false, previous = null) {
+      this.level = new Maai.trail.Trail(this.data, mirror, previous);
       this.newRecording();
       this.go("play");
       this.sound("bell");
@@ -522,7 +528,8 @@ Maai.game = (() => {
         }
         if (id === "sound") this.play(d.sound ? "unmute" : "mute");
       } else if (id === "trail") return this.trail();
-      else if (id === "other" && g?.trail) return this.trail(!g.mirror);
+      else if (id === "other" && g?.trail && g.finished)
+        return this.trail(!g.mirror, g.traces);
       else if (id === "echo") return this.echo();
       else if (id === "wave") {
         this.resetDemo();
@@ -542,7 +549,7 @@ Maai.game = (() => {
         this.level = null;
         this.go("home");
       } else if (id === "retry") {
-        if (g.trail) return this.trail(g.mirror);
+        if (g.trail) return this.trail(g.mirror, g.previous);
         if (g.wave) return this.wave(g.free, g.startSide, g.steps);
         return g.isUke ? this.echo(g.dir) : this.start(g.index);
       } else if (id === "continue") return this.start(g.index + 1);
@@ -630,7 +637,8 @@ Maai.game = (() => {
         const i = g.index,
           d = this.data;
         if (g.trail) {
-          d.trail = Math.max(d.trail ?? 0, g.cranes);
+          const record = g.previous ? "opposite" : "trail";
+          d[record] = Math.max(d[record] ?? 0, g.cranes);
         } else if (g.wave) {
           const record = g.free ? "free" : "school";
           d[record] = Math.max(d[record] ?? 0, g.cranes);

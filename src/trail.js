@@ -41,6 +41,7 @@ Maai.trail = (() => {
     ],
   ];
   const errors = {
+    same: ["Mismo costado", "La estela rosa es tu entrada anterior. Cámbiala."],
     clash: ["De frente", "Ábrete un poco al entrar. Busca su costado."],
     apart: ["Sin contacto", "Te alejaste demasiado de la línea azul."],
     yielding: ["Faltó entrar", "Avanza hacia tu pareja mientras te apartas."],
@@ -100,14 +101,15 @@ Maai.trail = (() => {
     "limit",
     "startX",
     "startY",
-    "swing",
     "error",
   ];
   class Trail {
-    constructor(options = {}, mirror = false) {
+    constructor(options = {}, mirror = false, previous = null) {
       this.trail = true;
       this.mirror = mirror;
-      this.chapter = { name: "La estela" };
+      this.previous = previous;
+      this.traces = [];
+      this.chapter = { name: previous ? "Otra orilla" : "La estela" };
       this.guide = options.guide !== false;
       this.slow = !!options.slow;
       this.total = paths.length;
@@ -123,6 +125,9 @@ Maai.trail = (() => {
     }
     get finished() {
       return this.phase === "finish";
+    }
+    get repeated() {
+      return this.error === "same";
     }
     get assisted() {
       return this.guide && (this.done < 2 || this.retries >= 2);
@@ -144,6 +149,7 @@ Maai.trail = (() => {
     }
     begin() {
       this.route = course(this.done, this.mirror);
+      this.route.trace = this.previous?.[this.done];
       const { axis } = this.route;
       const start = at(axis, 100);
       this.advance = 100;
@@ -152,13 +158,7 @@ Maai.trail = (() => {
       this.ux = start.x;
       this.uy = start.y;
       this.heading = axis;
-      this.length =
-        this.carry =
-        this.flower =
-        this.pivot =
-        this.offset =
-        this.swing =
-          0;
+      this.length = this.carry = this.flower = this.pivot = this.offset = 0;
       this.startX = this.startY = this.centerX = this.centerY = this.limit = 0;
       this.error = null;
       this.perfect = false;
@@ -192,8 +192,10 @@ Maai.trail = (() => {
     miss(code) {
       this.error = code;
       this.retries++;
-      this.errors++;
-      this.chain = 0;
+      if (!this.repeated) {
+        this.errors++;
+        this.chain = 0;
+      }
       this.setPhase("miss");
       this.record(true);
     }
@@ -204,12 +206,16 @@ Maai.trail = (() => {
     undo() {
       if (!this.canUndo) return;
       const from = this.path.at(-1).distance;
+      const switchSide = this.repeated;
       while (this.path.length > 1) {
         this.path.pop();
         const f = this.path.at(-1);
         // Keep the new heading visible when undoing the first shared step.
         if (f.phase === "pivot") continue;
-        if (from - f.distance >= 37 || (f.phase === "carry" && f.carry === 0))
+        if (
+          !switchSide &&
+          (from - f.distance >= 37 || (f.phase === "carry" && f.carry === 0))
+        )
           break;
       }
       const f = this.path.at(-1);
@@ -241,6 +247,7 @@ Maai.trail = (() => {
       if (along(this.x, this.y, axis) < -55) return this.miss("yielding");
       if (abs(side) < 31) return this.miss("clash");
       if (abs(side) > 57) return this.miss("apart");
+      if (this.route.trace?.side === Math.sign(side)) return this.miss("same");
       this.offset = side / 2;
       this.startX = this.x;
       this.startY = this.y;
@@ -296,14 +303,13 @@ Maai.trail = (() => {
     steer(dx, dy, ds) {
       const delta = atan2(dy, dx) - this.heading;
       const angle = atan2(sin(delta), cos(delta));
-      if (abs(angle) > PI * 0.66) return this.miss("reverse");
+      if (abs(angle) > PI * 0.82) return this.miss("reverse");
       // Both people follow concentric arcs. Radius > half the widest
       // contact, so even the inside partner keeps travelling forward.
       const step = clamp(angle, -ds / FLOW_RADIUS, ds / FLOW_RADIUS);
       this.centerX += ds * cos(this.heading + step * 0.5);
       this.centerY += ds * sin(this.heading + step * 0.5);
       this.heading += step;
-      this.swing += abs(step);
       this.carry += ds;
       const x = sin(this.heading) * this.offset,
         y = -cos(this.heading) * this.offset;
@@ -317,14 +323,17 @@ Maai.trail = (() => {
       if (hypot(this.centerX - goal.x, this.centerY - goal.y) <= BLOOM) {
         this.flower++;
         if (this.flower === this.route.flowers.length) {
+          // In the return round the other flank can force a longer arc.
+          const allowance = this.previous ? 55 : 12;
           this.perfect =
             abs(abs(this.offset) * 2 - REACH) <= 8 &&
-            this.carry <= this.limit + 12 &&
+            this.carry <= this.limit + allowance &&
             this.length < 132;
           this.cranes += Number(this.perfect);
           this.longest = Math.max(this.longest, ++this.chain);
           this.setPhase("lit");
           this.record(true);
+          this.traces.push(this.trace());
           this.done++;
           this.retries = 0;
           return;
@@ -337,11 +346,31 @@ Maai.trail = (() => {
       if (this.carry > this.limit + 120) return this.miss("lost");
       this.record();
     }
+    trace() {
+      // Rotate both strokes into the next bank's coordinates. Keep no
+      // frame references: repeated rounds must never form a linked history.
+      const entry = [],
+        curve = [];
+      for (const f of this.archive()) {
+        if (f.phase === "enter") entry.push([-f.x, -f.y]);
+        if (f.pivot === 1) curve.push([-f.centerX, -f.centerY]);
+      }
+      entry.push([-this.startX, -this.startY]);
+      return { entry, curve, side: Math.sign(this.offset), length: this.carry };
+    }
+    comparison() {
+      const last = this.route.trace;
+      if (!last || this.phase !== "lit") return "";
+      const pct = Math.round(100 * (this.carry / last.length - 1));
+      return pct === 0
+        ? "La luz recorrió la misma distancia"
+        : "La luz recorrió un " + abs(pct) + (pct > 0 ? " % más" : " % menos");
+    }
     tick(delta, x = 0, y = 0) {
       const dt = delta * (this.slow ? 0.68 : 1);
       this.age += dt;
       if (this.phase === "lit") {
-        if (this.age >= 1.8) {
+        if (this.age >= (this.previous ? 2.6 : 1.8)) {
           if (this.done === this.total) this.setPhase("finish");
           else this.begin();
         }

@@ -395,7 +395,7 @@ Maai.garden = (() => {
   }
   function scene(p, f, t, history = [], review = false) {
     const { ctx, line, glow, oval, box, sparkle, poly } = p;
-    const { axis, flowers } = f.route;
+    const { axis, flowers, trace } = f.route;
     const [x, y] = screen(f.x, f.y),
       [ux, uy] = screen(f.ux, f.uy);
     const linked = f.offset !== 0;
@@ -412,7 +412,8 @@ Maai.garden = (() => {
         arrow(p, ux + (tx - ux) * u, uy + (ty - uy) * u, axis + PI, "#81deff");
       }
       if (f.assisted || review || miss) {
-        for (const gate of gates(f)) {
+        for (const [i, gate] of gates(f).entries()) {
+          if (trace && trace.side === (i === 0 ? -1 : 1)) continue;
           const [a, b] = screen(gate.x, gate.y);
           glow(a, b, 24, "#4efebe", 0.46);
           circle(p, a, b, 15, "#123847");
@@ -420,6 +421,26 @@ Maai.garden = (() => {
           circle(p, a, b, 10, "#8ff5c9cc", true, -t * 0.47);
           diamond(p, a, b, mint, 2);
         }
+      }
+    }
+    if (trace) {
+      // Dashed blossom trail from the previous crossing, measured on the
+      // floor. The old approach ends at the original point of contact.
+      const stroke = linked ? trace.curve : trace.entry;
+      for (let i = 1; i < stroke.length; i++) {
+        const [u, v] = screen(...stroke[i]);
+        if (i % 4 !== 0) line(...screen(...stroke[i - 1]), u, v, "#ff9bced9");
+        if (i % 5 === 3) {
+          box(u - 1, v - 1, 4, 2, "#f381a5");
+          box(u + 1, v - 2, 2, 2, "#ffe3da");
+        }
+      }
+      if (!linked) {
+        const [u, v] = screen(...stroke.at(-1));
+        circle(p, u, v, 10, "#ff9bce", true, t * 0.3);
+        for (let i = 0; i < 5; i++)
+          oval(u + 4 * cos(i * 1.257), v + 3 * sin(i * 1.257), 2, 2, "#ffa2bf");
+        diamond(p, u, v, ink, 2);
       }
     }
     // The current attempt stays on the boards as a pair of ribbons. Rewinding
@@ -508,7 +529,7 @@ Maai.garden = (() => {
     if (bloom && !review) {
       const [a, b] = screen(f.centerX, f.centerY);
       const fade = ctx.globalAlpha;
-      ctx.globalAlpha *= min(1, (1.8 - f.age) * 2);
+      ctx.globalAlpha *= max(0, min(1, (1.8 - f.age) * 2));
       for (let i = 0; i < 30; i++) {
         const angle = i * 2.39;
         const r = (23 + (i % 8) * 8) * min(1, f.age * 1.6);
@@ -526,6 +547,7 @@ Maai.garden = (() => {
   function prompt(g) {
     if (g.error) return errors[g.error].join(". ");
     if (g.phase === "enter") {
+      if (g.previous) return "Entra por el costado sin pétalos.";
       if (g.done === 0 && g.length < 8 && g.assisted)
         return "Entra por uno de los dos aros verdes.";
       if (g.assisted) return "Avanza hacia un aro, junto a la línea azul.";

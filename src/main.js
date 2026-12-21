@@ -37,6 +37,13 @@
         : app.items[app.selected]?.[1];
     if (app.screen === "book")
       label = Maai.game.pages[app.page].body.join(" ") + " " + label;
+    if (
+      app.screen === "play" &&
+      level.trail &&
+      level.phase === "lit" &&
+      level.previous
+    )
+      label += " " + level.comparison();
     if (app.screen === "duet")
       label =
         "Dos aguas. Pisa pronto el aro para que tu pareja frene o espera fuera hasta que acelere. Prueba los dos ritmos. " +

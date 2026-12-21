@@ -1054,6 +1054,7 @@ Maai.trail = (() => {
     ],
   ];
   const errors = {
+    same: ["Mismo costado", "La estela rosa es tu entrada anterior. Cámbiala."],
     clash: ["De frente", "Ábrete un poco al entrar. Busca su costado."],
     apart: ["Sin contacto", "Te alejaste demasiado de la línea azul."],
     yielding: ["Faltó entrar", "Avanza hacia tu pareja mientras te apartas."],
@@ -1113,14 +1114,15 @@ Maai.trail = (() => {
     "limit",
     "startX",
     "startY",
-    "swing",
     "error",
   ];
   class Trail {
-    constructor(options = {}, mirror = false) {
+    constructor(options = {}, mirror = false, previous = null) {
       this.trail = true;
       this.mirror = mirror;
-      this.chapter = { name: "La estela" };
+      this.previous = previous;
+      this.traces = [];
+      this.chapter = { name: previous ? "Otra orilla" : "La estela" };
       this.guide = options.guide !== false;
       this.slow = !!options.slow;
       this.total = paths.length;
@@ -1136,6 +1138,9 @@ Maai.trail = (() => {
     }
     get finished() {
       return this.phase === "finish";
+    }
+    get repeated() {
+      return this.error === "same";
     }
     get assisted() {
       return this.guide && (this.done < 2 || this.retries >= 2);
@@ -1157,6 +1162,7 @@ Maai.trail = (() => {
     }
     begin() {
       this.route = course(this.done, this.mirror);
+      this.route.trace = this.previous?.[this.done];
       const { axis } = this.route;
       const start = at(axis, 100);
       this.advance = 100;
@@ -1165,13 +1171,7 @@ Maai.trail = (() => {
       this.ux = start.x;
       this.uy = start.y;
       this.heading = axis;
-      this.length =
-        this.carry =
-        this.flower =
-        this.pivot =
-        this.offset =
-        this.swing =
-          0;
+      this.length = this.carry = this.flower = this.pivot = this.offset = 0;
       this.startX = this.startY = this.centerX = this.centerY = this.limit = 0;
       this.error = null;
       this.perfect = false;
@@ -1205,8 +1205,10 @@ Maai.trail = (() => {
     miss(code) {
       this.error = code;
       this.retries++;
-      this.errors++;
-      this.chain = 0;
+      if (!this.repeated) {
+        this.errors++;
+        this.chain = 0;
+      }
       this.setPhase("miss");
       this.record(true);
     }
@@ -1217,12 +1219,16 @@ Maai.trail = (() => {
     undo() {
       if (!this.canUndo) return;
       const from = this.path.at(-1).distance;
+      const switchSide = this.repeated;
       while (this.path.length > 1) {
         this.path.pop();
         const f = this.path.at(-1);
         // Keep the new heading visible when undoing the first shared step.
         if (f.phase === "pivot") continue;
-        if (from - f.distance >= 37 || (f.phase === "carry" && f.carry === 0))
+        if (
+          !switchSide &&
+          (from - f.distance >= 37 || (f.phase === "carry" && f.carry === 0))
+        )
           break;
       }
       const f = this.path.at(-1);
@@ -1254,6 +1260,7 @@ Maai.trail = (() => {
       if (along(this.x, this.y, axis) < -55) return this.miss("yielding");
       if (abs(side) < 31) return this.miss("clash");
       if (abs(side) > 57) return this.miss("apart");
+      if (this.route.trace?.side === Math.sign(side)) return this.miss("same");
       this.offset = side / 2;
       this.startX = this.x;
       this.startY = this.y;
@@ -1309,14 +1316,13 @@ Maai.trail = (() => {
     steer(dx, dy, ds) {
       const delta = atan2(dy, dx) - this.heading;
       const angle = atan2(sin(delta), cos(delta));
-      if (abs(angle) > PI * 0.66) return this.miss("reverse");
+      if (abs(angle) > PI * 0.82) return this.miss("reverse");
       // Both people follow concentric arcs. Radius > half the widest
       // contact, so even the inside partner keeps travelling forward.
       const step = clamp(angle, -ds / FLOW_RADIUS, ds / FLOW_RADIUS);
       this.centerX += ds * cos(this.heading + step * 0.5);
       this.centerY += ds * sin(this.heading + step * 0.5);
       this.heading += step;
-      this.swing += abs(step);
       this.carry += ds;
       const x = sin(this.heading) * this.offset,
         y = -cos(this.heading) * this.offset;
@@ -1330,14 +1336,17 @@ Maai.trail = (() => {
       if (hypot(this.centerX - goal.x, this.centerY - goal.y) <= BLOOM) {
         this.flower++;
         if (this.flower === this.route.flowers.length) {
+          // In the return round the other flank can force a longer arc.
+          const allowance = this.previous ? 55 : 12;
           this.perfect =
             abs(abs(this.offset) * 2 - REACH) <= 8 &&
-            this.carry <= this.limit + 12 &&
+            this.carry <= this.limit + allowance &&
             this.length < 132;
           this.cranes += Number(this.perfect);
           this.longest = Math.max(this.longest, ++this.chain);
           this.setPhase("lit");
           this.record(true);
+          this.traces.push(this.trace());
           this.done++;
           this.retries = 0;
           return;
@@ -1350,11 +1359,31 @@ Maai.trail = (() => {
       if (this.carry > this.limit + 120) return this.miss("lost");
       this.record();
     }
+    trace() {
+      // Rotate both strokes into the next bank's coordinates. Keep no
+      // frame references: repeated rounds must never form a linked history.
+      const entry = [],
+        curve = [];
+      for (const f of this.archive()) {
+        if (f.phase === "enter") entry.push([-f.x, -f.y]);
+        if (f.pivot === 1) curve.push([-f.centerX, -f.centerY]);
+      }
+      entry.push([-this.startX, -this.startY]);
+      return { entry, curve, side: Math.sign(this.offset), length: this.carry };
+    }
+    comparison() {
+      const last = this.route.trace;
+      if (!last || this.phase !== "lit") return "";
+      const pct = Math.round(100 * (this.carry / last.length - 1));
+      return pct === 0
+        ? "La luz recorrió la misma distancia"
+        : "La luz recorrió un " + abs(pct) + (pct > 0 ? " % más" : " % menos");
+    }
     tick(delta, x = 0, y = 0) {
       const dt = delta * (this.slow ? 0.68 : 1);
       this.age += dt;
       if (this.phase === "lit") {
-        if (this.age >= 1.8) {
+        if (this.age >= (this.previous ? 2.6 : 1.8)) {
           if (this.done === this.total) this.setPhase("finish");
           else this.begin();
         }
@@ -3881,6 +3910,7 @@ Maai.ui = (() => {
     "!": "01010101010001",
     "¡": "01000101010101",
     "+": "0004041f040400",
+    "%": "19190204081313",
     "-": "00000007000000",
     "(": "01020404040201",
     ")": "04020101010204",
@@ -5161,7 +5191,7 @@ Maai.garden = (() => {
   }
   function scene(p, f, t, history = [], review = false) {
     const { ctx, line, glow, oval, box, sparkle, poly } = p;
-    const { axis, flowers } = f.route;
+    const { axis, flowers, trace } = f.route;
     const [x, y] = screen(f.x, f.y),
       [ux, uy] = screen(f.ux, f.uy);
     const linked = f.offset !== 0;
@@ -5178,7 +5208,8 @@ Maai.garden = (() => {
         arrow(p, ux + (tx - ux) * u, uy + (ty - uy) * u, axis + PI, "#81deff");
       }
       if (f.assisted || review || miss) {
-        for (const gate of gates(f)) {
+        for (const [i, gate] of gates(f).entries()) {
+          if (trace && trace.side === (i === 0 ? -1 : 1)) continue;
           const [a, b] = screen(gate.x, gate.y);
           glow(a, b, 24, "#4efebe", 0.46);
           circle(p, a, b, 15, "#123847");
@@ -5186,6 +5217,26 @@ Maai.garden = (() => {
           circle(p, a, b, 10, "#8ff5c9cc", true, -t * 0.47);
           diamond(p, a, b, mint, 2);
         }
+      }
+    }
+    if (trace) {
+      // Dashed blossom trail from the previous crossing, measured on the
+      // floor. The old approach ends at the original point of contact.
+      const stroke = linked ? trace.curve : trace.entry;
+      for (let i = 1; i < stroke.length; i++) {
+        const [u, v] = screen(...stroke[i]);
+        if (i % 4 !== 0) line(...screen(...stroke[i - 1]), u, v, "#ff9bced9");
+        if (i % 5 === 3) {
+          box(u - 1, v - 1, 4, 2, "#f381a5");
+          box(u + 1, v - 2, 2, 2, "#ffe3da");
+        }
+      }
+      if (!linked) {
+        const [u, v] = screen(...stroke.at(-1));
+        circle(p, u, v, 10, "#ff9bce", true, t * 0.3);
+        for (let i = 0; i < 5; i++)
+          oval(u + 4 * cos(i * 1.257), v + 3 * sin(i * 1.257), 2, 2, "#ffa2bf");
+        diamond(p, u, v, ink, 2);
       }
     }
     // The current attempt stays on the boards as a pair of ribbons. Rewinding
@@ -5274,7 +5325,7 @@ Maai.garden = (() => {
     if (bloom && !review) {
       const [a, b] = screen(f.centerX, f.centerY);
       const fade = ctx.globalAlpha;
-      ctx.globalAlpha *= min(1, (1.8 - f.age) * 2);
+      ctx.globalAlpha *= max(0, min(1, (1.8 - f.age) * 2));
       for (let i = 0; i < 30; i++) {
         const angle = i * 2.39;
         const r = (23 + (i % 8) * 8) * min(1, f.age * 1.6);
@@ -5292,6 +5343,7 @@ Maai.garden = (() => {
   function prompt(g) {
     if (g.error) return errors[g.error].join(". ");
     if (g.phase === "enter") {
+      if (g.previous) return "Entra por el costado sin pétalos.";
       if (g.done === 0 && g.length < 8 && g.assisted)
         return "Entra por uno de los dos aros verdes.";
       if (g.assisted) return "Avanza hacia un aro, junto a la línea azul.";
@@ -5488,6 +5540,7 @@ Maai.game = (() => {
       school: null,
       free: null,
       trail: null,
+      opposite: null,
       mirror: false,
       sound: true,
       guide: true,
@@ -5516,6 +5569,7 @@ Maai.game = (() => {
         ["school", 6],
         ["free", 8],
         ["trail", Maai.trail?.paths.length ?? 5],
+        ["opposite", Maai.trail?.paths.length ?? 5],
       ])
         if (Number.isInteger(raw[k]) && raw[k] >= 0 && raw[k] <= limit)
           data[k] = raw[k];
@@ -5647,7 +5701,11 @@ Maai.game = (() => {
         case "result":
           if (this.level.trail)
             return [
-              ["other", "Otra orilla", "lotus"],
+              [
+                "other",
+                this.level.previous ? "Cruzar de nuevo" : "Otra orilla",
+                "lotus",
+              ],
               ["retry", "Repetir", "play"],
               ["home", "Portada", "back"],
             ];
@@ -5731,8 +5789,8 @@ Maai.game = (() => {
       this.go("play");
       this.sound("bell");
     }
-    trail(mirror = false) {
-      this.level = new Maai.trail.Trail(this.data, mirror);
+    trail(mirror = false, previous = null) {
+      this.level = new Maai.trail.Trail(this.data, mirror, previous);
       this.newRecording();
       this.go("play");
       this.sound("bell");
@@ -5886,7 +5944,8 @@ Maai.game = (() => {
         }
         if (id === "sound") this.play(d.sound ? "unmute" : "mute");
       } else if (id === "trail") return this.trail();
-      else if (id === "other" && g?.trail) return this.trail(!g.mirror);
+      else if (id === "other" && g?.trail && g.finished)
+        return this.trail(!g.mirror, g.traces);
       else if (id === "echo") return this.echo();
       else if (id === "wave") {
         this.resetDemo();
@@ -5906,7 +5965,7 @@ Maai.game = (() => {
         this.level = null;
         this.go("home");
       } else if (id === "retry") {
-        if (g.trail) return this.trail(g.mirror);
+        if (g.trail) return this.trail(g.mirror, g.previous);
         if (g.wave) return this.wave(g.free, g.startSide, g.steps);
         return g.isUke ? this.echo(g.dir) : this.start(g.index);
       } else if (id === "continue") return this.start(g.index + 1);
@@ -5994,7 +6053,8 @@ Maai.game = (() => {
         const i = g.index,
           d = this.data;
         if (g.trail) {
-          d.trail = Math.max(d.trail ?? 0, g.cranes);
+          const record = g.previous ? "opposite" : "trail";
+          d[record] = Math.max(d[record] ?? 0, g.cranes);
         } else if (g.wave) {
           const record = g.free ? "free" : "school";
           d[record] = Math.max(d[record] ?? 0, g.cranes);
@@ -6604,17 +6664,21 @@ Maai.paint = (() => {
       tile("pause", "pause", 492, 19);
       if (g.trail) {
         const info =
-          g.phase === "enter" && g.done === 0
-            ? "Toca el suelo o usa las flechas"
-            : g.phase === "carry"
-              ? "Flor " +
-                (g.flower + 1) +
-                " / " +
-                g.route.flowers.length +
-                "   ·   Sigue la luz"
-              : g.phase === "enter"
-                ? "Uke avanza cuando tú caminas"
-                : null;
+          g.phase === "lit" && g.previous
+            ? g.comparison()
+            : g.phase === "enter" && g.previous
+              ? "En rosa, tu recorrido anterior"
+              : g.phase === "enter" && g.done === 0
+                ? "Toca el suelo o usa las flechas"
+                : g.phase === "carry"
+                  ? "Flor " +
+                    (g.flower + 1) +
+                    " / " +
+                    g.route.flowers.length +
+                    "   ·   Sigue la luz"
+                  : g.phase === "enter"
+                    ? "Uke avanza cuando tú caminas"
+                    : null;
         if (info) {
           const w = width(info) + 14;
           box(256 - w / 2, 31, w, 14, "#0b172be8");
@@ -6858,7 +6922,10 @@ Maai.paint = (() => {
     } else if (screen === "result") {
       const last = g.index === chapters.length - 1;
       const note = g.trail
-        ? "Estanque  ·  Récord de grullas " + data.trail + " / " + g.total
+        ? "Estanque  ·  Récord de grullas " +
+          data[g.previous ? "opposite" : "trail"] +
+          " / " +
+          g.total
         : g.wave
           ? (g.free ? "Ronda libre" : "Escuela") +
             "  ·  Récord de grullas " +
@@ -7168,6 +7235,13 @@ Maai.instrument = function () {
         : app.items[app.selected]?.[1];
     if (app.screen === "book")
       label = Maai.game.pages[app.page].body.join(" ") + " " + label;
+    if (
+      app.screen === "play" &&
+      level.trail &&
+      level.phase === "lit" &&
+      level.previous
+    )
+      label += " " + level.comparison();
     if (app.screen === "duet")
       label =
         "Dos aguas. Pisa pronto el aro para que tu pareja frene o espera fuera hasta que acelere. Prueba los dos ritmos. " +

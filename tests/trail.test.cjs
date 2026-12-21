@@ -23,71 +23,79 @@ for (const pointer of [false, true])
     test(`La estela: five paths with ${pointer ? "points" : "eight keys"}, opposite bank=${mirror}`, () => {
       for (const slow of [false, true])
         for (const hz of [20, 30, 60, 120]) {
-          const g = new Trail({ slow, guide: false }, mirror);
-          for (let i = 0; i < paths.length; i++) {
-            const { axis, flowers } = g.route;
-            const sign = i % 2 ? 1 : -1;
-            if (pointer) aim(g, gates(g)[i % 2]);
-            until(
-              g,
-              () => g.phase !== "enter",
-              hz,
-              () => {
-                if (pointer) return [0, 0];
-                const open = Math.abs(at(-axis, g.x, g.y).y) < 43;
-                return pad(axis + (open ? (sign * Math.PI) / 4 : 0));
-              },
-            );
-            assert.equal(g.phase, "pivot");
-            const foot = [g.x + 8 * Math.cos(axis), g.y + 8 * Math.sin(axis)];
-            until(
-              g,
-              () => g.phase === "carry",
-              hz,
-              () => {
-                assert(
-                  Math.hypot(
-                    g.x + 8 * Math.cos(g.heading) - foot[0],
-                    g.y + 8 * Math.sin(g.heading) - foot[1],
-                  ) < 1e-6,
-                );
-                return [0, 0];
-              },
-            );
-            for (let j = 0; j < flowers.length; j++) {
-              const flower = flowers[j];
-              if (pointer) aim(g, flower);
+          let g = new Trail({ slow, guide: false }, mirror);
+          for (const lap of [0, 1]) {
+            if (lap) g = new Trail({ slow, guide: false }, !mirror, g.traces);
+            for (let i = 0; i < paths.length; i++) {
+              const { axis, flowers } = g.route;
+              const side = (i + lap) % 2;
+              const sign = side ? 1 : -1;
+              if (pointer) aim(g, gates(g)[side]);
               until(
                 g,
-                () => g.flower > j,
+                () => g.phase !== "enter",
                 hz,
                 () => {
-                  assert.equal(g.phase, "carry", g.error);
-                  assert(
-                    Math.abs(
-                      Math.hypot(g.x - g.ux, g.y - g.uy) -
-                        Math.abs(g.offset) * 2,
-                    ) < 1e-6,
-                  );
-                  return pointer
-                    ? [0, 0]
-                    : pad(
-                        Math.atan2(flower.y - g.centerY, flower.x - g.centerX),
-                      );
+                  if (pointer) return [0, 0];
+                  const open = Math.abs(at(-axis, g.x, g.y).y) < 43;
+                  return pad(axis + (open ? (sign * Math.PI) / 4 : 0));
                 },
               );
+              assert.equal(g.phase, "pivot");
+              const foot = [g.x + 8 * Math.cos(axis), g.y + 8 * Math.sin(axis)];
+              until(
+                g,
+                () => g.phase === "carry",
+                hz,
+                () => {
+                  assert(
+                    Math.hypot(
+                      g.x + 8 * Math.cos(g.heading) - foot[0],
+                      g.y + 8 * Math.sin(g.heading) - foot[1],
+                    ) < 1e-6,
+                  );
+                  return [0, 0];
+                },
+              );
+              for (let j = 0; j < flowers.length; j++) {
+                const flower = flowers[j];
+                if (pointer) aim(g, flower);
+                until(
+                  g,
+                  () => g.flower > j,
+                  hz,
+                  () => {
+                    assert.equal(g.phase, "carry", g.error);
+                    assert(
+                      Math.abs(
+                        Math.hypot(g.x - g.ux, g.y - g.uy) -
+                          Math.abs(g.offset) * 2,
+                      ) < 1e-6,
+                    );
+                    return pointer
+                      ? [0, 0]
+                      : pad(
+                          Math.atan2(
+                            flower.y - g.centerY,
+                            flower.x - g.centerX,
+                          ),
+                        );
+                  },
+                );
+              }
+              assert.equal(g.phase, "lit");
+              assert.equal(g.done, i + 1);
+              assert.equal(g.cranes, i + 1);
+              const frames = g.archive();
+              assert(frames.length <= 120 && frames[0].phase === "enter");
+              assert.equal(frames.at(-1).phase, "lit");
+              assert(frames.some((f) => f.phase === "pivot"));
+              until(g, () => g.finished || g.phase === "enter", hz);
             }
-            assert.equal(g.phase, "lit");
-            assert.equal(g.done, i + 1);
-            assert.equal(g.cranes, i + 1);
-            const frames = g.archive();
-            assert(frames.length <= 120 && frames[0].phase === "enter");
-            assert.equal(frames.at(-1).phase, "lit");
-            assert(frames.some((f) => f.phase === "pivot"));
-            until(g, () => g.finished || g.phase === "enter", hz);
+            assert.equal(g.longest, g.total);
+            assert(g.finished);
+            assert.equal(g.traces.length, paths.length);
           }
-          assert.equal(g.longest, g.total);
-          assert(g.finished);
         }
     });
   }
