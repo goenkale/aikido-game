@@ -196,3 +196,42 @@ test("The same two flowers can require a longer detour depending on the chosen s
   assert(routes[0].carry + 35 < routes[1].carry);
   assert(routes[0].perfect && !routes[1].perfect);
 });
+test("All 32 choices of flanks survive two more crossings with variable frame times", () => {
+  const hz = [30, 60, 90, 120, 59];
+  function advance(g, reached) {
+    for (let frame = 0; frame < 1200; frame++) {
+      if (reached()) return;
+      assert.equal(
+        g.error,
+        null,
+        "Unexpected miss on course " + (g.done + 1) + ": " + g.error,
+      );
+      g.tick(1 / hz[frame % hz.length]);
+    }
+    assert.fail("Stuck on course " + (g.done + 1) + " in " + g.phase);
+  }
+  for (let choices = 0; choices < 2 ** paths.length; choices++) {
+    let previous = null;
+    for (let lap = 0; lap < 3; lap++) {
+      const g = new Trail(
+        { guide: false, slow: lap === 1 },
+        Boolean(lap % 2),
+        previous,
+      );
+      for (let i = 0; i < paths.length; i++) {
+        const flank = ((choices >> i) & 1) ^ (lap % 2);
+        aim(g, gates(g)[flank]);
+        advance(g, () => g.phase === "carry");
+        for (const [j, flower] of g.route.flowers.entries()) {
+          aim(g, flower);
+          advance(g, () => g.flower > j);
+        }
+        if (previous) assert.equal(g.traces[i].side, -previous[i].side);
+        advance(g, () => g.phase === "enter" || g.finished);
+      }
+      assert.equal(g.done, paths.length);
+      assert(g.finished);
+      previous = g.traces;
+    }
+  }
+});

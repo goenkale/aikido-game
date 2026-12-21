@@ -14,4 +14,24 @@ La cuarta paleta de El eco cambia el arce a verde y el cielo a azul claro para d
 
 Dos aguas se reconoce por la luna creciente, las luciérnagas y el reflejo verde en el muelle. Las luces del marcador van por parejas. Al frenar, el personaje se incorpora y suenan dos notas descendentes. Al acelerar, adelanta el hombro y las notas ascienden en un intervalo de tiempo más corto. La señal se puede leer con el audio desactivado.
 
-La tipografía de píxeles, la marca MAAI, el sello y los iconos se trazan en `src/ui.js`. Las notas, las cuerdas sintetizadas, la campana y el ruido filtrado de las olas se generan en `src/sound.js` con Web Audio. No se distribuyen archivos de fuentes, muestras musicales ni grabaciones de terceros. La portada del README es una captura del propio lienzo.
+La tipografía de píxeles, la marca MAAI, el sello y los iconos se trazan en `src/ui.js`. Las notas, las cuerdas sintetizadas, la campana y el ruido filtrado de las olas se generan en `src/sound.js` con Web Audio. No se distribuyen archivos de fuentes, muestras musicales ni grabaciones de terceros.
+
+## Pabellón y estanque
+
+En La ola, las puertas abiertas y el tatami mantienen la bahía a la vista. Los travesaños oscuros enmarcan los cerezos. El movimiento de la pelvis, la curva de la espalda, las piernas y las mangas tienen poses propias para el avance y el regreso. Una flecha en las manos anticipa la dirección. El destello en los pies señala cuándo vuelve el apoyo. Ver `src/pavilion.js` y `src/ukemi.js`.
+
+La estela usa una plataforma circular entre dos puentes. El agua, los koi y los reflejos se dibujan por debajo de la tarima. Los faroles de piedra y los arces rojos dan referencias fijas al cambiar la orientación. Las figuras cambian de frente, orden de dibujo y posición de los brazos. Las cintas naranja y azul registran dónde caminó cada cual. El oro sigue el punto compartido y el centro de la siguiente flor queda visible aun si una manga lo tapa.
+
+En Otra orilla, una línea discontinua con pétalos distingue la trayectoria anterior de la actual. Comparar curvas sustituye la perspectiva por una planta circular, con comienzo redondo o romboidal, trazos discontinuos o continuos y flores numeradas. Las formas permiten distinguir los caminos aun sin percibir bien el color. Ver `src/pond.js` y `src/garden.js`.
+
+## Procedencia de las capturas
+
+Las imágenes de esta carpeta se obtienen directamente del juego con `tests/canvas.cjs` en la ejecución completa con semilla de prueba 1604. No se cargan en tiempo de juego.
+
+| Imagen | Fotograma |
+| --- | --- |
+| portada.png | home |
+| dos-aguas.png | pair-review |
+| ola.png | wave-roll |
+| estela.png | garden-3-2 |
+| curvas.png | compare3 |

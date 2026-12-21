@@ -1,4 +1,4 @@
-# Qué representa el muelle
+# Qué representan los ejercicios de MAAI
 
 Notas de diseño y lectura · 21 de diciembre de 2026
 
@@ -10,6 +10,7 @@ La secuencia del juego es ficticia. Reduce el encuentro a unas pocas decisiones 
 | Irimi | Tomar la iniciativa hacia el espacio del encuentro. Alejarse indefinidamente no resuelve el ejercicio. | El paso diagonal de esta escena es una elección entre muchas. Entrar no equivale por sí solo a esquivar. |
 | Tenkan | Girar en relación con la entrada y con el desplazamiento del compañero. | El juego elige una media vuelta y magnifica la orientación final. No prescribe un ángulo, un pie ni un momento universal para soltar. |
 | Uke y tori | Quien inicia condiciona el trabajo de quien responde. En la campaña juegas como tori. En El eco inicias como uke y mantienes el contacto. | El movimiento horizontal no reproduce la presión, el equilibrio, la recepción de una técnica ni la práctica de caídas. |
+| Ukemi | En La ola se distingue entre seguir con un paso o recibir un movimiento más amplio y recuperar la postura. | La señal luminosa y la pulsación son convenciones. El juego no reproduce el contacto de una caída con el tatami. |
 | Zanshin | Conservar la atención al acabar y orientarse para el siguiente encuentro. | La continuidad de la atención va mucho más allá de preparar una nueva entrada en pantalla. |
 
 ## Lecturas y contrastes
@@ -46,3 +47,5 @@ El ejercicio cambia la cámara para hacer visible algo que el muelle dejaba impl
 - [Ellis Amdur, Irimi](https://aikidojournal.com/2016/05/06/irimi-by-ellis-amdur/). Su crítica a reducir irimi a esquivar obliga a matizar la representación. Tomar un costado es una consigna para esta situación concreta. Hay interpretaciones de la entrada que no requieren salir de la línea.
 
 **Convenciones del juego.** La línea azul, los dos costados válidos, el pie de pivote, la distancia fija entre los centros tras el giro y las curvas concéntricas son decisiones de diseño. Uke ajusta el recorrido a la longitud de los pasos del jugador. La pausa, la marcha atrás y las flores permiten comparar trayectorias. No hay fuerzas, agarres ni simulación del equilibrio corporal. Queda por contrastar la lectura de la postura en el tatami con un docente.
+
+En **Otra orilla** el otro costado se define respecto al eje de llegada de uke. Cambiarlo no tiene una correspondencia automática con omote y ura. El porcentaje compara la trayectoria de una luz ficticia entre dos intentos. Una curva más corta en esa situación no implica una técnica mejor ni más segura.

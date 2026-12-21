@@ -6,10 +6,13 @@
 
 | Área | Archivos en src | Responsabilidad |
 | --- | --- | --- |
-| Simulación | tide.js, echo.js | Posiciones, ritmos, condición de entrada, sucesión de tramos, valoración y transiciones. Dos aguas añade una respuesta al acercamiento en tide.js. No dependen del navegador. |
+| Muelle | tide.js, echo.js | Posiciones, ritmos, entrada de tori, contacto como uke y respuesta de la pareja en Dos aguas. |
+| Pabellón | wave.js | Gestos, lectura de dirección y altura, recuperación, amagos y secuencias de Ola libre. |
+| Estanque | trail.js | Geometría plana, pivote, curva común, deshacer, archivo por distancia y comparación de dos vueltas. |
 | Sesión | game.js | Rutas, acciones compartidas, reducción del tiempo en pasos de hasta 1/120 s y guardado. |
-| Revisión | replay.js | Hasta 120 muestras de posiciones y posturas a 24 Hz para reconstruir el último intento. No captura imágenes ni graba al usuario. |
-| Arte | pixel.js, bay.js, actors.js | Primitivas enteras, escenarios precalculados por paleta, movimiento de agua, figuras y manos compartidas. |
+| Revisión | replay.js | Hasta 120 muestras de juego y selección del momento clave por modalidad. Sin grabar imágenes ni al jugador. |
+| Arte del muelle | pixel.js, bay.js, actors.js | Primitivas enteras, paisajes por paleta, agua, figuras y manos compartidas. |
+| Otras escenas | pavilion.js, ukemi.js, pond.js, garden.js | Tatami y figuras de La ola. Escenario, proyección, figuras y comparación cenital de La estela. |
 | Interfaz | ui.js, paint.js | Glifos originales, rótulos, menús y regiones activas en coordenadas 512 × 288. |
 | Navegador | main.js, sound.js | Eventos, escala del puntero, foco, pantalla completa, animación y síntesis tras el primer gesto. |
 
@@ -17,7 +20,34 @@ El bucle limita el intervalo de una actualización a 100 ms. Al perder el foco s
 
 Dos aguas se inicia con `new Tide("duet", options)`. El desbloqueo se calcula a partir de los capítulos completados. El campo opcional `duet` del guardado contiene el récord entre 0 y 4 o `null` si la práctica está pendiente. Las partidas anteriores se pueden cargar sin migración. El motor conserva durante cada intento si se llegó a pisar el aro. A 172 píxeles de la luz, la pareja elige su respuesta una vez. El otro ritmo queda pendiente tras el primer acierto. Los reintentos respetan esta decisión.
 
-La repetición calcula un punto de revisión entre los fotogramas almacenados. En Dos aguas busca la primera muestra de la reacción. En El eco busca el último cambio de contacto. En la campaña elige la primera entrada o el primer giro válido de la fase final del intento. Si aún no se llegó a ese momento, muestra la última muestra disponible. El acceso directo detiene la reproducción sin tocar la simulación.
+### La ola
+
+`new Wave(options, free, side)` lee una secuencia por ronda. Cada entrada combina un sentido relativo a la postura, una altura, una duración y un posible amago. El personaje cambia de lado después de la rodada hacia delante. `flow` traduce el sentido a una dirección de pantalla. El botón Ukemi combina dirección y acción. Para teclado se admiten hasta 135 ms de simulación para completar la combinación si Espacio llega primero. En pausa se descarta cualquier combinación pendiente.
+
+La escuela usa seis gestos y la práctica libre baraja dos conjuntos de cuatro. Reiniciar o cambiar de lado conserva la secuencia. Otra ronda vuelve a sortearla. Los campos opcionales `school` y `free` admiten de 0 a 6 y de 0 a 8 grullas respectivamente. `null` distingue una práctica pendiente de una completada sin grullas. Esta última también permite avanzar.
+
+### La estela
+
+Se simula sobre un plano con el origen en el centro del estanque. `pond.screen` proyecta a `(256 + x, 151 + 0.61y)`. El puntero pasa de coordenadas CSS a píxeles lógicos y después por la inversa `pond.world`. El teclado trabaja en el plano. Las diagonales se normalizan.
+
+En la entrada, uke avanza en proporción al camino recorrido por tori. El punto de cruce se calcula dentro del paso para que el resultado sea estable a distintas frecuencias. Los aros se recalculan por bisección desde la posición actual. Para pasar, tori debe haber avanzado al menos 45 unidades y quedar a entre 31 y 57 del eje de uke. El pivote dura 0,61 s y conserva un apoyo fijo. A continuación se controla el centro compartido, con un radio mínimo de giro de 31. Los dos personajes deben permanecer dentro del tablero. Los umbrales son unidades del juego.
+
+Al deshacer se recorta la lista de posiciones del intento. El pivote se atraviesa entero. Repetir costado en Otra orilla permite volver al inicio de esa entrada sin sumar un fallo. Al completar una ruta, se guardan en memoria dos trazos en coordenadas rotadas media vuelta, uno de entrada y otro del centro compartido. Se conservan el costado relativo y la distancia recorrida desde el giro. Al cruzar de nuevo se sustituye la ronda anterior. No hay un historial creciente. El almacenamiento local solo recibe los récords independientes `trail` y `opposite`, de 0 a 5 o `null`.
+
+### Revisión
+
+En el muelle y el pabellón se muestrea a 24 Hz y se incluyen los cambios de fase y las primeras oportunidades de actuar entre muestras. Se omiten las esperas detenidas por la ayuda. En La estela se conserva el avance por distancia con una contribución del ángulo del pivote. Las pausas de observación no consumen el archivo.
+
+| Práctica | Salto con C |
+| --- | --- |
+| Campaña | Primera entrada o primer giro válido de la fase final |
+| Dos aguas | Primera reacción de uke |
+| El eco | Última transición de contacto |
+| La ola | Primer apoyo disponible o indicación de paso o descenso |
+| La estela y Otra orilla | Inicio del pivote o final de la entrada fallida |
+| Comparar curvas | Llegada de la primera luz a la última flor |
+
+Si la oportunidad aún no existía, se muestra el último instante disponible. El visor no modifica el intento. La comparación toma las dos curvas de luz desde el final de cada pivote y las orienta como en la segunda vuelta. Interpola por la longitud acumulada en el suelo, con una misma velocidad para ambas. El círculo a escala muestra los dos ejes sin compresión. La barra permite buscar una distancia cualquiera. Con movimiento reducido se abre en pausa.
 
 ## Reproducir las pruebas
 
@@ -33,13 +63,15 @@ La integración gráfica opcional usa el paquete de desarrollo `@napi-rs/canvas`
 
 ```sh
 deps=$(mktemp -d)
-npm install --prefix "$deps" @napi-rs/canvas
+npm install --prefix "$deps" @napi-rs/canvas@0.1.100
 export NODE_PATH="$deps/node_modules"
-node tests/canvas.cjs
-node tests/canvas.cjs --standalone
+mkdir -p "$deps/fuentes" "$deps/distribucion"
+MAAI_FRAMES="$deps/fuentes" node tests/canvas.cjs
+MAAI_FRAMES="$deps/distribucion" node tests/canvas.cjs --standalone
+diff -qr "$deps/fuentes" "$deps/distribucion"
 ```
 
-La variable opcional `MAAI_FRAMES` guarda PNG de prueba en un directorio ya creado. La portada del README procede del fotograma `home.png` de esa prueba. Los eventos simulados en Node ejecutan los scripts de entrada y el lienzo. La composición CSS, la política de audio y los dispositivos de entrada físicos se comprueban por separado.
+La variable opcional `MAAI_FRAMES` guarda PNG en un directorio ya creado. La semilla de prueba de Ola libre vale 1604 por defecto y se cambia con `MAAI_SEED`. El juego distribuido usa su propio sorteo. Para trabajar solo el estanque se puede ejecutar `node tests/canvas.cjs --trail`. La integración ejecuta los scripts de entrada y el lienzo con eventos simulados. La composición CSS, la política de audio y los dispositivos de entrada físicos se comprueban por separado.
 
 ## Prueba manual pendiente
 
@@ -48,4 +80,7 @@ La variable opcional `MAAI_FRAMES` guarda PNG de prueba en un directorio ya crea
 - Escuchar el gong inicial, las señales de distancia y la resolución musical. Alternar M y comprobar que el silencio se conserva al recargar.
 - Fallar un giro, revisar con R, recorrer fotogramas, volver y corregir el intento. Completar El eco desde el otro lado.
 - Tras el final, entrar en Dos aguas. Alternar el momento del primer paso. Usar R y después C o pulsar el rombo verde para revisar la decisión de la pareja.
+- En La ola, alternar puntero y teclado. Probar un paso, la recuperación hacia atrás y la rodada. Soltar antes, revisar el error, completar seis gestos y comprobar que se abre Ola libre.
+- En La estela, tocar uno de los aros y apuntar a la flor después del giro. Repetir con diagonales. Deshacer un paso y después el pivote. Perder el foco durante un arrastre y verificar que no queda un destino activo.
+- En Otra orilla, repetir un costado, deshacer, probar el opuesto y terminar los cinco recorridos. En Comparar curvas, recorrer los cinco pares, pulsar C, arrastrar la barra y regresar al resultado.
 - Comprobar la persistencia al recargar desde la misma ruta. Verificar el aviso cuando el almacenamiento no esté disponible.
