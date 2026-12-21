@@ -63,6 +63,7 @@ Maai.paint = (() => {
     ctx.globalAlpha = 1;
   }
   function failure(g) {
+    if (g.trail) return Maai.trail.errors[g.error];
     if (g.wave) return Maai.wave.errors[g.error];
     return (g.isUke ? Maai.echo.errors : messages)[g.error];
   }
@@ -97,6 +98,7 @@ Maai.paint = (() => {
     return "Elige cuándo avanzar al aro.";
   }
   function prompt(g, held) {
+    if (g.trail) return Maai.garden.prompt(g);
     if (g.wave) return wavePrompt(g, held);
     if (g.isUke) {
       const arrow = (direction) => (direction < 0 ? "←" : "→");
@@ -304,16 +306,25 @@ Maai.paint = (() => {
         f = replay.current;
       const [tip, good] = Maai.replay.read(f);
       const actorTime = replay.cursor / Maai.replay.RATE;
-      Maai.bay.draw(
-        p,
-        f.light,
-        actorTime,
-        f.done + (g.isUke || g.duet ? 0 : precedingLights(g.index)),
-      );
+      if (f.trail)
+        Maai.garden.scene(
+          p,
+          f,
+          actorTime,
+          replay.frames.slice(0, Math.round(replay.cursor) + 1),
+          true,
+        );
+      else
+        Maai.bay.draw(
+          p,
+          f.light,
+          actorTime,
+          f.done + (g.isUke || g.duet ? 0 : precedingLights(g.index)),
+        );
       box(0, 0, 512, 288, "#1915323b");
       grad(0, 0, 512, 50, ["#100d23ef", "#161221aa", "#100d2300"]);
       text(p, "REPETICIÓN", 17, 15, ivory, "left", 1, 1);
-      text(p, "Cámara lenta", 111, 15, gold);
+      text(p, f.trail ? "Recorrido" : "Cámara lenta", 111, 15, gold);
       const focus = replay.focus;
       const highlight =
         hover === "focus" || (!replay.running && replay.cursor === focus.index);
@@ -324,9 +335,10 @@ Maai.paint = (() => {
       text(p, "Esc  Volver", 490, 15, soft, "right");
       const w = width(tip) + 30,
         c = good ? mint : gold;
-      box(256 - w / 2, 47, w, 27, "#171225ed");
-      box(256 - w / 2, 47, w, 1, c);
-      text(p, tip, 256, 57, c, "center");
+      const top = f.trail ? 32 : 47;
+      box(256 - w / 2, top, w, 24, "#171225ed");
+      box(256 - w / 2, top, w, 1, c);
+      text(p, tip, 256, top + 9, c, "center");
       // Mark the measured range on the boards, anchored to the body at that instant.
       if (f.wave) {
         if (f.phase === "lead" && f.ready) {
@@ -335,7 +347,7 @@ Maai.paint = (() => {
           line(x, 234, x + dx * 27, 234, mint, 2);
           icon(p, dx === 1 ? "right" : "left", x + dx * 27, 234, mint);
         }
-      } else if (f.phase !== "turn") {
+      } else if (!f.trail && f.phase !== "turn") {
         const x = f.isUke ? f.target : f.pool;
         const r = f.isUke ? 13 : g.chapter.radius;
         oval(x, 224, r, 6, "#ffcf756d");
@@ -356,7 +368,7 @@ Maai.paint = (() => {
           3,
         );
       }
-      Maai.actors.draw(p, f, actorTime);
+      if (!f.trail) Maai.actors.draw(p, f, actorTime);
       box(0, 247, 512, 41, "#131123f7");
       tile("back", "back", 32, 268);
       tile("left", "left", 80, 268);
@@ -367,15 +379,21 @@ Maai.paint = (() => {
         len = 309;
       text(
         p,
-        f.wave
-          ? f.phase === "roll" || f.phase === "rise"
-            ? "APOYO"
-            : "RECEPCIÓN"
-          : f.isUke
-            ? "CONTACTO"
-            : f.phase === "turn"
-              ? "GIRO"
-              : "ENTRADA",
+        f.trail
+          ? f.phase === "pivot"
+            ? "PIVOTE"
+            : f.offset
+              ? "CURVA"
+              : "ENTRADA"
+          : f.wave
+            ? f.phase === "roll" || f.phase === "rise"
+              ? "APOYO"
+              : "RECEPCIÓN"
+            : f.isUke
+              ? "CONTACTO"
+              : f.phase === "turn"
+                ? "GIRO"
+                : "ENTRADA",
         x,
         253,
         soft,
@@ -407,19 +425,23 @@ Maai.paint = (() => {
       g &&
       (["play", "paused", "result"].includes(screen) ||
         (["book", "options"].includes(screen) && app.previous === "paused"));
-    Maai.bay.draw(
-      p,
-      inGame ? g.light : screen === "duet" ? Maai.tide.duet.light : 0,
-      wind,
-      inGame
-        ? g.isUke || g.duet
-          ? g.done
-          : g.done + precedingLights(g.index)
-        : screen === "duet"
-          ? 0
-          : precedingLights(data.cleared),
-    );
-    if (screen === "play") {
+    if (inGame && g.trail) {
+      if (screen === "play") Maai.garden.play(p, g, wind, hover, hit);
+      else Maai.garden.scene(p, g, wind, g.path);
+    } else
+      Maai.bay.draw(
+        p,
+        inGame ? g.light : screen === "duet" ? Maai.tide.duet.light : 0,
+        wind,
+        inGame
+          ? g.isUke || g.duet
+            ? g.done
+            : g.done + precedingLights(g.index)
+          : screen === "duet"
+            ? 0
+            : precedingLights(data.cleared),
+      );
+    if (screen === "play" && !g.trail) {
       grad(0, 0, 512, 58, ["#100d23ef", "#1a13289a", "#21132800"]);
       grad(0, 236, 512, 52, ["#10102300", "#121123eb", "#100d20"]);
       if (g.isUke && g.assist && ["invite", "follow"].includes(g.phase)) {
@@ -482,8 +504,10 @@ Maai.paint = (() => {
         ctx.globalAlpha = fade;
       }
     }
-    Maai.actors.draw(p, inGame ? g : null, wind);
-    if (!inGame || !g.wave) Maai.bay.leaves(p, wind);
+    if (!inGame || !g.trail) {
+      Maai.actors.draw(p, inGame ? g : null, wind);
+      if (!inGame || !g.wave) Maai.bay.leaves(p, wind);
+    }
     if (screen === "home") {
       grad(
         0,
@@ -493,14 +517,15 @@ Maai.paint = (() => {
         ["#100d22ec", "#150e26da", "#190e27ab", "#180e2500"],
         true,
       );
-      title(p, 27, 42);
-      for (let i = 0; i < items.length; i++) row(i, 46, 117 + 22 * i, 164, 21);
+      title(p, 27, 29);
+      for (let i = 0; i < items.length; i++) row(i, 46, 106 + 21 * i, 164, 20);
       keys(35, 262, "↑ ↓", "Elegir");
       keys(114, 262, "Enter", "Confirmar");
       music(app.fullscreen ? 463 : 492, 20);
       if (app.fullscreen) tile("full", "full", 492, 20);
     } else if (screen === "play") {
-      if (g.duet) icon(p, "gate", 21, 19, gold);
+      if (g.trail) icon(p, "lotus", 21, 19, gold);
+      else if (g.duet) icon(p, "gate", 21, 19, gold);
       else
         text(
           p,
@@ -555,6 +580,26 @@ Maai.paint = (() => {
       }
       music(462, 19);
       tile("pause", "pause", 492, 19);
+      if (g.trail) {
+        const info =
+          g.phase === "enter" && g.done === 0
+            ? "Toca el suelo o usa las flechas"
+            : g.phase === "carry"
+              ? "Flor " +
+                (g.flower + 1) +
+                " / " +
+                g.route.flowers.length +
+                "   ·   Sigue la luz"
+              : g.phase === "enter"
+                ? "Uke avanza cuando tú caminas"
+                : null;
+        if (info) {
+          const w = width(info) + 14;
+          box(256 - w / 2, 31, w, 14, "#0b172be8");
+          text(p, info, 256, 35, gold, "center");
+        }
+        return buttons;
+      }
       if (
         g.phase === "approach" ||
         g.phase === "invite" ||
@@ -790,24 +835,26 @@ Maai.paint = (() => {
       row(2, 178, 225, 156);
     } else if (screen === "result") {
       const last = g.index === chapters.length - 1;
-      const note = g.wave
-        ? (g.free ? "Ronda libre" : "Escuela") +
-          "  ·  Récord de grullas " +
-          data[g.free ? "free" : "school"] +
-          " / " +
-          g.total
-        : g.isUke
-          ? "Uke  ·  Récord de grullas " + data.echo + " / " + g.total
-          : g.duet
-            ? "Pausa e impulso  ·  Récord de grullas " +
-              data.duet +
-              " / " +
-              g.total
-            : [
-                "La distancia cambia con cada paso.",
-                "Entrar también es tomar la iniciativa.",
-                "La última luz ya flota en la bahía.",
-              ][g.index];
+      const note = g.trail
+        ? "Estanque  ·  Récord de grullas " + data.trail + " / " + g.total
+        : g.wave
+          ? (g.free ? "Ronda libre" : "Escuela") +
+            "  ·  Récord de grullas " +
+            data[g.free ? "free" : "school"] +
+            " / " +
+            g.total
+          : g.isUke
+            ? "Uke  ·  Récord de grullas " + data.echo + " / " + g.total
+            : g.duet
+              ? "Pausa e impulso  ·  Récord de grullas " +
+                data.duet +
+                " / " +
+                g.total
+              : [
+                  "La distancia cambia con cada paso.",
+                  "Entrar también es tomar la iniciativa.",
+                  "La última luz ya flota en la bahía.",
+                ][g.index];
       panel(last ? "Entre mareas" : g.chapter.name, note, 23, 267, 340);
       for (let i = 0; i < g.total; i++)
         Maai.bay.lantern(

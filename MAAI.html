@@ -86,7 +86,9 @@
       <p id="help" class="sr">
         Elige con las flechas y confirma con Intro. Camina con izquierda y
         derecha. Mantén Espacio para entrar y suelta cuando ambos miréis al
-        mismo lado. Escape abre la pausa y M alterna el sonido.
+        mismo lado. En La estela, camina con las cuatro flechas o toca un
+        destino. Z deshace unos pasos. Escape abre la pausa y M alterna el
+        sonido.
       </p>
       <div class="sr" id="status" role="status" aria-live="polite"></div>
       <aside>Gira el dispositivo para ver el muelle a mayor tamaño.</aside>
@@ -1008,6 +1010,387 @@ Maai.wave = (() => {
 })();
 </script>
     <script>
+// src/trail.js
+"use strict";
+// La estela. Local distances are measured on the floor, before projection.
+// The two people approach as a function of distance walked, not wall time.
+Maai.trail = (() => {
+  const { clamp, ease } = Maai.tide;
+  const { sin, cos, abs, atan2, hypot, PI } = Math;
+  const SPEED = 81,
+    EDGE = 148,
+    REACH = 44,
+    FLOW_RADIUS = 31,
+    BLOOM = 15;
+  // Approach angle, relative stride of uke, then flower positions in the
+  // approach frame. Negative longitudinal coordinates face the player.
+  const paths = [
+    [0, 0.87, [[-77, -22]]],
+    [180, 0.83, [[-78, 64]]],
+    [
+      90,
+      1.05,
+      [
+        [-59, -31],
+        [-81, 31],
+      ],
+    ],
+    [
+      -45,
+      0.72,
+      [
+        [-48, 47],
+        [-92, -15],
+      ],
+    ],
+    [
+      135,
+      0.94,
+      [
+        [-60, -34],
+        [-84, 52],
+        [-33, 75],
+      ],
+    ],
+  ];
+  const errors = {
+    clash: ["De frente", "Ábrete un poco al entrar. Busca su costado."],
+    apart: ["Sin contacto", "Te alejaste demasiado de la línea azul."],
+    yielding: ["Faltó entrar", "Avanza hacia tu pareja mientras te apartas."],
+    reverse: [
+      "A contracorriente",
+      "Gira poco a poco. Sigue la flecha de la luz.",
+    ],
+    bank: ["Al borde del agua", "Traza la curva antes de llegar al borde."],
+    lost: ["Se apagó la luz", "Acorta el recorrido entre las flores."],
+  };
+  const at = (angle, x, y = 0) => ({
+    x: x * cos(angle) - y * sin(angle),
+    y: x * sin(angle) + y * cos(angle),
+  });
+  const point = (angle, x, y, d, offset = 0) => {
+    const local = at(angle, d, offset);
+    return { x: x + local.x, y: y + local.y };
+  };
+  function course(index, mirror) {
+    const [degrees, pace, flowers] = paths[index];
+    const axis = (degrees * PI) / 180 + (mirror ? PI : 0);
+    return { axis, pace, flowers: flowers.map(([x, y]) => at(axis, x, y)) };
+  }
+  // Estimate the meeting point for a straight path from *here* to the
+  // flank, taking into account the partner's stride on this board.
+  function gates(f) {
+    const { axis, pace } = f.route;
+    const player = at(-axis, f.x, f.y);
+    return [-REACH, REACH].map((lateral) => {
+      let lo = player.x,
+        hi = f.advance - 16;
+      for (let i = 0; i < 10; i++) {
+        const s = (lo + hi) / 2;
+        if (s + pace * hypot(s - player.x, lateral - player.y) < f.advance - 16)
+          lo = s;
+        else hi = s;
+      }
+      return at(axis, hi, lateral);
+    });
+  }
+  const along = (x, y, axis) => x * cos(axis) + y * sin(axis);
+  const fields = [
+    "phase",
+    "x",
+    "y",
+    "ux",
+    "uy",
+    "advance",
+    "length",
+    "carry",
+    "heading",
+    "pivot",
+    "offset",
+    "centerX",
+    "centerY",
+    "flower",
+    "limit",
+    "startX",
+    "startY",
+    "swing",
+    "error",
+  ];
+  class Trail {
+    constructor(options = {}, mirror = false) {
+      this.trail = true;
+      this.mirror = mirror;
+      this.chapter = { name: "La estela" };
+      this.guide = options.guide !== false;
+      this.slow = !!options.slow;
+      this.total = paths.length;
+      this.done =
+        this.cranes =
+        this.longest =
+        this.chain =
+        this.errors =
+        this.retries =
+          0;
+      this.events = [];
+      this.begin();
+    }
+    get finished() {
+      return this.phase === "finish";
+    }
+    get assisted() {
+      return this.guide && (this.done < 2 || this.retries >= 2);
+    }
+    get walking() {
+      return this.phase === "enter" || this.phase === "carry";
+    }
+    get locked() {
+      return !this.walking && this.phase !== "miss";
+    }
+    get canUndo() {
+      return this.path.length > 1 && !this.locked;
+    }
+    setPhase(phase) {
+      this.phase = phase;
+      this.age = 0;
+      this.destination = null;
+      this.events.push(phase);
+    }
+    begin() {
+      this.route = course(this.done, this.mirror);
+      const { axis } = this.route;
+      const start = at(axis, 100);
+      this.advance = 100;
+      this.x = -start.x;
+      this.y = -start.y;
+      this.ux = start.x;
+      this.uy = start.y;
+      this.heading = axis;
+      this.length =
+        this.carry =
+        this.flower =
+        this.pivot =
+        this.offset =
+        this.swing =
+          0;
+      this.startX = this.startY = this.centerX = this.centerY = this.limit = 0;
+      this.error = null;
+      this.perfect = false;
+      this.path = [];
+      this.setPhase("enter");
+      this.record();
+    }
+    record(force = false) {
+      const last = this.path.at(-1);
+      const distance = this.length + this.pivot * 52 + this.carry;
+      if (!force && last && distance - last.distance < 1) return;
+      const frame = {
+        trail: true,
+        route: this.route,
+        distance,
+        done: this.done,
+      };
+      for (const field of fields) frame[field] = this[field];
+      this.path.push(frame);
+    }
+    archive() {
+      // Sample by progress. Never record the time spent considering a move.
+      const path = this.path;
+      const count = Math.min(path.length, 120);
+      if (count < 2) return path.slice();
+      return Array.from(
+        { length: count },
+        (_, i) => path[Math.round((i * (path.length - 1)) / (count - 1))],
+      );
+    }
+    miss(code) {
+      this.error = code;
+      this.retries++;
+      this.errors++;
+      this.chain = 0;
+      this.setPhase("miss");
+      this.record(true);
+    }
+    press() {
+      if (this.walking || this.phase === "miss") this.begin();
+    }
+    release() {}
+    undo() {
+      if (!this.canUndo) return;
+      const from = this.path.at(-1).distance;
+      while (this.path.length > 1) {
+        this.path.pop();
+        const f = this.path.at(-1);
+        // Keep the new heading visible when undoing the first shared step.
+        if (f.phase === "pivot") continue;
+        if (from - f.distance >= 37 || (f.phase === "carry" && f.carry === 0))
+          break;
+      }
+      const f = this.path.at(-1);
+      for (const field of fields) this[field] = f[field];
+      this.age = 0;
+      this.destination = null;
+      this.events.push("undo");
+    }
+    aim(x, y) {
+      if (!this.walking || !Number.isFinite(x) || !Number.isFinite(y)) return;
+      // Aiming at the near edge of a suggested flank should still take
+      // the player through it. Keep the chosen direction, including errors.
+      const length = hypot(x - this.x, y - this.y);
+      const targetX = x,
+        targetY = y;
+      if (
+        this.phase === "enter" &&
+        length > 1 &&
+        gates(this).some((p) => hypot(p.x - x, p.y - y) < 14)
+      ) {
+        x += ((x - this.x) * 25) / length;
+        y += ((y - this.y) * 25) / length;
+      }
+      this.destination = { x, y, targetX, targetY, nearest: Infinity };
+    }
+    meet() {
+      const { axis, flowers } = this.route;
+      const side = along(this.x, this.y, axis + PI / 2);
+      if (along(this.x, this.y, axis) < -55) return this.miss("yielding");
+      if (abs(side) < 31) return this.miss("clash");
+      if (abs(side) > 57) return this.miss("apart");
+      this.offset = side / 2;
+      this.startX = this.x;
+      this.startY = this.y;
+      this.centerX = this.ux - sin(axis) * this.offset;
+      this.centerY = this.uy + cos(axis) * this.offset;
+      // Measure detours relative to a direct line through this route.
+      let x = this.centerX,
+        y = this.centerY;
+      for (const goal of flowers) {
+        this.limit += hypot(x - goal.x, y - goal.y);
+        ({ x, y } = goal);
+      }
+      this.setPhase("pivot");
+      this.record(true);
+    }
+    enter(dx, dy, ds) {
+      const { axis, pace } = this.route;
+      // Stop exactly at the crossing, independently of refresh rate.
+      const closing = pace + along(dx, dy, axis);
+      const remaining = this.advance - 16 - along(this.x, this.y, axis);
+      const meet = closing > 0 && ds * closing >= remaining;
+      if (meet) ds = remaining / closing;
+      this.x += dx * ds;
+      this.y += dy * ds;
+      this.length += ds;
+      this.advance -= ds * pace;
+      const u = at(axis, this.advance);
+      this.ux = u.x;
+      this.uy = u.y;
+      if (hypot(this.x, this.y) > EDGE || this.advance < -EDGE)
+        return this.miss("bank");
+      if (meet) return this.meet();
+      this.record();
+    }
+    turn(dt) {
+      this.pivot = clamp(this.pivot + dt / 0.61, 0, 1);
+      const t = ease(this.pivot);
+      const a = this.route.axis;
+      // The forward foot stays planted. Swing the hips to the open side.
+      this.heading = a - Math.sign(this.offset) * PI * t;
+      const p = point(
+        a,
+        this.startX,
+        this.startY,
+        8 * (1 - cos(t * PI)),
+        Math.sign(this.offset) * 8 * sin(t * PI),
+      );
+      this.x = p.x;
+      this.y = p.y;
+      if (this.pivot === 1) this.setPhase("carry");
+      this.record(this.pivot === 1);
+    }
+    steer(dx, dy, ds) {
+      const delta = atan2(dy, dx) - this.heading;
+      const angle = atan2(sin(delta), cos(delta));
+      if (abs(angle) > PI * 0.66) return this.miss("reverse");
+      // Both people follow concentric arcs. Radius > half the widest
+      // contact, so even the inside partner keeps travelling forward.
+      const step = clamp(angle, -ds / FLOW_RADIUS, ds / FLOW_RADIUS);
+      this.centerX += ds * cos(this.heading + step * 0.5);
+      this.centerY += ds * sin(this.heading + step * 0.5);
+      this.heading += step;
+      this.swing += abs(step);
+      this.carry += ds;
+      const x = sin(this.heading) * this.offset,
+        y = -cos(this.heading) * this.offset;
+      this.x = this.centerX + x;
+      this.y = this.centerY + y;
+      this.ux = this.centerX - x;
+      this.uy = this.centerY - y;
+      if (Math.max(hypot(this.x, this.y), hypot(this.ux, this.uy)) > EDGE)
+        return this.miss("bank");
+      const goal = this.route.flowers[this.flower];
+      if (hypot(this.centerX - goal.x, this.centerY - goal.y) <= BLOOM) {
+        this.flower++;
+        if (this.flower === this.route.flowers.length) {
+          this.perfect =
+            abs(abs(this.offset) * 2 - REACH) <= 8 &&
+            this.carry <= this.limit + 12 &&
+            this.length < 132;
+          this.cranes += Number(this.perfect);
+          this.longest = Math.max(this.longest, ++this.chain);
+          this.setPhase("lit");
+          this.record(true);
+          this.done++;
+          this.retries = 0;
+          return;
+        }
+        this.destination = null;
+        this.events.push("bloom");
+        this.record(true);
+        return;
+      }
+      if (this.carry > this.limit + 120) return this.miss("lost");
+      this.record();
+    }
+    tick(delta, x = 0, y = 0) {
+      const dt = delta * (this.slow ? 0.68 : 1);
+      this.age += dt;
+      if (this.phase === "lit") {
+        if (this.age >= 1.8) {
+          if (this.done === this.total) this.setPhase("finish");
+          else this.begin();
+        }
+        return;
+      }
+      if (this.phase === "pivot") return this.turn(dt);
+      if (!this.walking) return;
+      let ds = SPEED * dt;
+      if (x || y) this.destination = null;
+      if (this.destination) {
+        const entering = this.phase === "enter";
+        x = this.destination.x - (entering ? this.x : this.centerX);
+        y = this.destination.y - (entering ? this.y : this.centerY);
+        const length = hypot(x, y);
+        // A tight pointer turn can miss its destination. Stop at the
+        // closest pass rather than chasing the cursor around in circles.
+        if (
+          length < 0.7 ||
+          (length < 24 && length > this.destination.nearest + 1)
+        ) {
+          this.destination = null;
+          return;
+        }
+        this.destination.nearest = Math.min(this.destination.nearest, length);
+        ds = Math.min(ds, length);
+      }
+      const norm = hypot(x, y);
+      if (!norm) return;
+      if (this.phase === "enter") this.enter(x / norm, y / norm, ds);
+      else this.steer(x / norm, y / norm, ds);
+    }
+  }
+  return { Trail, paths, errors, gates, at, EDGE, REACH, BLOOM };
+})();
+</script>
+    <script>
 // src/replay.js
 "use strict";
 Maai.replay = (() => {
@@ -1078,6 +1461,14 @@ Maai.replay = (() => {
       this.elapsed = 0;
     }
     record(g, dt) {
+      if (g.trail) {
+        if (
+          (g.phase === "lit" || g.phase === "miss") &&
+          this.last?.at(-1) !== g.path.at(-1)
+        )
+          this.last = g.archive();
+        return;
+      }
       if (g.phase === "return" || g.phase === "finish") return;
       const end = g.phase === "miss" || g.phase === "lit";
       if (end && this.frames.length === 0) return;
@@ -1121,6 +1512,12 @@ Maai.replay = (() => {
     const change = frames.findIndex((f) => f.response);
     if (change >= 0) return { index: change, label: "Cambio de ritmo" };
     const last = frames.at(-1);
+    if (last.trail) {
+      const pivot = frames.findIndex((f) => f.phase === "pivot");
+      return pivot < 0
+        ? { index: frames.length - 1, label: "Entrada" }
+        : { index: pivot, label: "Pivote" };
+    }
     if (last.wave) {
       const land = frames.findIndex((f) => f.aligned);
       if (land >= 0) return { index: land, label: "Apoyo" };
@@ -1184,6 +1581,15 @@ Maai.replay = (() => {
     }
   }
   function read(f) {
+    if (f.trail) {
+      if (f.error) return [Maai.trail.errors[f.error][1], false];
+      if (f.phase === "lit")
+        return ["Las dos trayectorias llegan juntas.", true];
+      if (f.phase === "pivot")
+        return ["El pie queda fijo mientras cambia el frente.", true];
+      if (f.phase === "carry") return ["La luz guía la curva de ambos.", true];
+      return ["Avanza hasta un costado de tu pareja.", false];
+    }
     if (f.wave) {
       if (f.phase === "rise") return ["Ya recuperas la postura.", false];
       if (f.phase === "roll") {
@@ -3575,6 +3981,13 @@ Maai.ui = (() => {
   }
   function icon(p, id, x, y, c = gold) {
     const { box, line, poly, oval } = p;
+    if (id === "lotus") {
+      for (let d of [-1, 1]) {
+        poly(c, x, y + 4, x + 6 * d, y + 3, x + 9 * d, y - 3, x + 4 * d, y - 1);
+        line(x + d, y + 5, x + 6 * d, y + 5, c);
+      }
+      poly(c, x, y + 4, x - 3, y, x, y - 6, x + 3, y);
+    }
     if (id === "play") {
       poly(c, x - 3, y - 5, x + 4, y, x - 3, y + 5);
     }
@@ -3938,6 +4351,1016 @@ Maai.ui = (() => {
 })();
 </script>
     <script>
+// src/pond.js
+"use strict";
+// The floating floor is a separate, transparent layer above the koi.
+Maai.pond = (() => {
+  const { surface, pens, random, mix } = Maai.pixel;
+  const { PI, sin, cos, abs, min } = Math;
+  const CX = 256,
+    CY = 151,
+    SY = 0.61,
+    TAU = PI * 2;
+  const screen = (x, y) => [CX + x, CY + y * SY];
+  const world = (x, y) => [x - CX, (y - CY) / SY];
+  const ink = "#0e162a";
+  const point = (r, a) => screen(r * cos(a), r * sin(a));
+  let water, floorLayer;
+  function paintWater(p) {
+    const { box, glow, grad, oval } = p;
+    const r = random(190887);
+    grad(0, 0, 512, 288, [
+      "#071328",
+      "#10506a",
+      "#117482",
+      "#133f60",
+      "#0c1b34",
+    ]);
+    glow(367, 36, 140, "#68f3cf", 0.48);
+    glow(51, 99, 68, "#46dfca", 0.3);
+    for (let i = 0; i < 320; i++) {
+      const x = r(512),
+        y = r(286);
+      const c = r() > 0.5 ? "#00132d26" : "#38bfa318";
+      oval(x, y, r(30, 8), r(6, 1), c);
+    }
+    for (let i = 0; i < 3500; i++) {
+      const x = r(512),
+        y = r(288);
+      const a = abs(x - 358) < r(8, 78) && y < 105;
+      const col = a ? "#b8ffe480" : r() > 0.45 ? "#0a142d46" : "#9dffe532";
+      box(x, y, r(16, 1), 1, col);
+      if (i % 4 === 0) box(x + 6, y - 2, r(8, 1), 1, col);
+    }
+    for (let d of [-1, 1]) {
+      const x = CX + d * 169;
+      for (let y of [92, 224]) {
+        glow(x, y + 21, 51, "#fc7f38", 0.44);
+        for (let i = 0; i < 47; i++)
+          box(
+            x + r(16, -17),
+            y + r(40, 2),
+            r(12, 1),
+            1,
+            r() > 0.46 ? "#feb35c88" : "#ed6f4155",
+          );
+      }
+    }
+  }
+  function floor(p) {
+    const { ctx, box, oval, line, poly, grad, glow } = p;
+    const r = random(74522);
+    function disk(rad, c, y = 0) {
+      oval(CX, CY + y, rad, rad * SY, c);
+    }
+    for (let d of [-1, 1]) {
+      ctx.save();
+      if (d === 1) {
+        ctx.translate(512, 0);
+        ctx.scale(-1, 1);
+      }
+      box(0, CY - 19, 104, 62, "#071128a8");
+      box(0, CY - 24, 106, 52, "#1d1528");
+      for (let x = 0; x < 104; x += 11) {
+        box(x, CY - 23, 10, 46, r() > 0.5 ? "#9b5042" : "#924443");
+        box(x, CY - 21, 1, 44, "#c66d46");
+        for (let k = 0; k < 11; k++)
+          box(x + r(10), CY - 22 + r(33), 1, r(12, 2), "#56234264");
+      }
+      for (let y of [CY - 23, CY + 25]) {
+        box(0, y - 1, 109, 4, ink);
+        box(0, y, 108, 1, "#e88851");
+        for (let x of [9, 40, 70, 95]) {
+          box(x - 3, y - 17, 8, 19, ink);
+          box(x - 2, y - 14, 4, 13, "#af372d");
+          box(x - 2, y - 13, 1, 12, "#ed6840");
+          box(x - 4, y - 18, 9, 4, "#582239");
+          box(x - 4, y - 17, 9, 1, "#ffc171");
+          oval(x, y - 20, 2, 2, "#fdb259");
+        }
+        box(0, y - 13, 104, 6, "#39132b");
+        box(0, y - 13, 104, 3, "#ca3524");
+        box(0, y - 13, 104, 1, "#ff9861");
+        box(0, y - 6, 104, 2, "#6e2034");
+      }
+      ctx.restore();
+    }
+    disk(175, "#04102e66", 10);
+    disk(169, "#08182b", 7);
+    disk(167, "#803d39", 5);
+    for (let j = 0; j <= 44; j++) {
+      const [x, y] = point(166, (PI * j) / 44);
+      box(x - 2, y - 2, 4, 10, ink);
+      box(x - 1, y, 2, 5, "#db7844");
+    }
+    disk(168, ink);
+    disk(166, "#e18d52");
+    disk(164, "#72293b");
+    disk(161, "#3d2132");
+    disk(159, "#d69260");
+    disk(157, ink);
+    disk(155, "#4f5f69");
+    disk(153, "#1c3745");
+    // Slate-coloured timber, with a bright chamfer on the top edge of each board.
+    for (let iy = -91; iy <= 91; iy++) {
+      const half = 151 * Math.sqrt(1 - (iy / 93) ** 2);
+      const stripe = (iy + 92) % 13;
+      const base = mix("#465565", "#233954", (iy + 91) / 182);
+      box(
+        CX - half,
+        CY + iy,
+        half * 2 + 1,
+        1,
+        stripe === 0 ? "#192d45" : stripe === 1 ? "#516578" : base,
+      );
+      for (let j = 0; j < 14; j++) {
+        const x = r(half, -half);
+        box(
+          CX + x,
+          CY + iy,
+          min(half - x, r(40, 3)),
+          1,
+          r() < 0.5 ? "#0c182b24" : "#c3d6c617",
+        );
+      }
+      if (stripe === 4)
+        for (let end of [-1, 1]) {
+          box(CX + end * (half - 12), CY + iy, 2, 2, "#1a2541");
+          box(CX + end * (half - 12), CY + iy, 2, 1, "#888382");
+        }
+    }
+    glow(270, 95, 113, "#87e6cc", 0.12);
+    function ring(rad, c, spacing = 1, count = 480) {
+      for (let i = 0; i < count; i += spacing)
+        line(
+          ...point(rad, (i * TAU) / count),
+          ...point(rad, ((i + 1) * TAU) / count),
+          c,
+        );
+    }
+    ring(147, "#aa8971");
+    ring(144, "#13283c");
+    ring(141, "#e6b7787e", 3, 300);
+    ring(102, "#d5a27744");
+    ring(99, "#d5a2772c");
+    ring(35, "#d5a27738");
+    ring(31, "#d5a27728");
+    for (let i = 0; i < 32; i++) {
+      const a = (i * TAU) / 32;
+      const [x, y] = point(162, a);
+      oval(x, y, 3, 2, ink);
+      oval(x, y, 2, 1, "#c17648");
+      box(x - 1, y - 1, 2, 1, "#ffe7a2");
+      if (i % 4 === 0) {
+        poly(
+          "#c6ae8096",
+          ...point(149, a),
+          ...point(140, a - 0.023),
+          ...point(131, a),
+          ...point(140, a + 0.023),
+        );
+        line(...point(128, a), ...point(125, a), "#f3c88777");
+      }
+    }
+    for (let j = 0; j < 8; j++) {
+      const a = (j * PI) / 4;
+      for (let d of [-1, 1]) {
+        line(...point(4, a), ...point(16, a + 0.29 * d), "#af997444");
+        line(...point(16, a + 0.29 * d), ...point(28, a), "#af997444");
+      }
+    }
+  }
+  function pads(p, x, y, r) {
+    const { oval, poly, line, box } = p;
+    for (let i = 0; i < 16; i++) {
+      const u = x + r(29, -29),
+        v = y + r(14, -14),
+        w = r(11, 4);
+      oval(u, v + 2, w, w * 0.56, "#091f37ab");
+      oval(u, v, w, w * 0.55, "#153444");
+      oval(u, v - 1, w - 1, w * 0.5, i % 2 ? "#19635a" : "#297767");
+      oval(u - 1, v - 2, w * 0.68, w * 0.28, "#4a925f");
+      line(u - w * 0.66, v - 3, u - 1, v - w * 0.53, "#96bc65");
+      poly("#103c4a", u, v, u + w, v + w * 0.33, u + w, v - w * 0.13);
+    }
+    for (let k = 0; k < 2; k++) {
+      const a = x - k * 20,
+        b = y - 8 + k * 14;
+      for (let i = 0; i < 6; i++) {
+        const d = (i - 2.5) * 0.51;
+        const u = a + sin(d) * 7,
+          v = b - cos(d) * 7;
+        poly(i % 2 ? "#da4370" : "#ffa0a4", a - 4, b, u, v - 2, a + 4, b);
+        line(u, v - 2, a, b - 1, i % 2 ? "#ff8b9b" : "#ffeaba");
+      }
+      oval(a, b - 2, 3, 2, "#ffc277");
+      box(a - 1, b - 4, 2, 2, "#ffef9f");
+    }
+  }
+  function stoneLamp(p, x, y) {
+    const { oval, poly, box, line, glow } = p;
+    const shade = "#26324c",
+      light = "#778092",
+      edge = "#efa468";
+    oval(x, y + 3, 19, 4, "#0a192d8f");
+    for (const [w, h] of [
+      [15, 0],
+      [11, -4],
+      [5, -9],
+      [12, -17],
+    ]) {
+      box(x - w, y + h - 4, w * 2 + 1, 6, ink);
+      box(x - w + 1, y + h - 4, w * 2 - 1, 3, shade);
+      box(x - w + 1, y + h - 4, w * 2 - 2, 1, light);
+      box(x - w + 1, y + h - 4, 4, 1, edge);
+    }
+    box(x - 4, y - 17, 9, 10, shade);
+    box(x - 4, y - 16, 2, 8, light);
+    box(x - 8, y - 32, 17, 13, ink);
+    box(x - 6, y - 30, 13, 10, "#fb742b");
+    box(x - 5, y - 30, 10, 8, "#ffe285");
+    box(x - 4, y - 29, 7, 6, "#fff4c2");
+    for (let d of [-1, 1]) box(x + d * 5, y - 31, 1, 11, "#812e27");
+    poly(
+      ink,
+      x - 19,
+      y - 31,
+      x - 8,
+      y - 37,
+      x,
+      y - 44,
+      x + 9,
+      y - 37,
+      x + 19,
+      y - 31,
+      x + 16,
+      y - 28,
+      x - 16,
+      y - 28,
+    );
+    poly(
+      light,
+      x - 16,
+      y - 32,
+      x - 5,
+      y - 38,
+      x,
+      y - 42,
+      x + 5,
+      y - 37,
+      x + 16,
+      y - 32,
+    );
+    poly(shade, x - 13, y - 32, x + 1, y - 40, x + 6, y - 36, x + 15, y - 32);
+    line(x - 17, y - 31, x + 16, y - 31, "#915350");
+    box(x - 10, y - 30, 21, 1, "#e37943");
+    oval(x, y - 43, 4, 3, ink);
+    oval(x, y - 44, 3, 3, light);
+    oval(x + 1, y - 44, 2, 2, shade);
+    box(x - 1, y - 47, 2, 1, "#ffdc89");
+    glow(x, y - 26, 33, "#ff8640", 0.51);
+    glow(x, y - 25, 13, "#ffed86", 0.72);
+  }
+  function maple(p, r) {
+    const { ctx, box, oval, line } = p;
+    for (let d = 0; d < 4; d++) {
+      ctx.save();
+      if (d & 1) {
+        ctx.translate(512, 0);
+        ctx.scale(-1, 1);
+      }
+      if (d & 2) {
+        ctx.translate(0, 288);
+        ctx.scale(1, -1);
+      }
+      for (let i = 0; i < 5; i++) {
+        const x = r(104, 14),
+          y = r(82, 12) * (1 - x / 153);
+        line(1, 1, x * 0.68, y * 0.4, "#2a1930", 5);
+        line(x * 0.68, y * 0.4, x, y, "#401f38", 2);
+        for (let j = 0; j < 7; j++) {
+          const a = x + r(19, -22),
+            b = y + r(13, -23);
+          line(x, y, a, b, "#361731");
+          oval(a, b, 13, 7, "#481939");
+          for (let k = 0; k < 65; k++) {
+            const t = r(TAU),
+              u = r(1);
+            const c = r() * 0.4 + sin(t) * u * 0.42 + cos(t) * u * 0.25;
+            const col =
+              c < 0.04
+                ? "#3b1b38"
+                : c < 0.31
+                  ? "#7d213e"
+                  : c < 0.52
+                    ? "#bb3343"
+                    : c < 0.7
+                      ? "#ed5935"
+                      : "#ffa74f";
+            box(
+              a + cos(t) * u * 19,
+              b + sin(t) * u * 11,
+              r(6, 1),
+              r(3, 1),
+              col,
+            );
+          }
+        }
+      }
+      ctx.restore();
+    }
+  }
+  function koi(p, x, y, a, t, red) {
+    const { box, oval, line } = p;
+    // The spine bends back from the head with increasing amplitude.
+    let prev;
+    for (let j = 21; j >= 0; j--) {
+      const v = j / 21;
+      const side = sin(t * 3.2 - v * 5.2) * v * v * 6;
+      const u = x + j * cos(a) - side * sin(a),
+        w = y + (j * sin(a) + side * cos(a)) * 0.8;
+      const radius =
+        j < 3
+          ? 2 + j * 0.4
+          : j > 17
+            ? (j - 17) * 0.72
+            : 4 * (1 - ((j - 4) / 15) ** 2);
+      const col =
+        j > 17
+          ? "#d1d8ae"
+          : (red ? j < 6 || (j > 9 && j < 14) : j > 3 && j < 8)
+            ? "#ff6035"
+            : "#ffdfaa";
+      if (j === 6 || j === 16)
+        for (let d of [-1, 1])
+          line(
+            u,
+            w,
+            u - d * sin(a) * 7 + cos(a) * 4,
+            w + d * cos(a) * 5 + sin(a) * 3,
+            "#ffc284",
+            2,
+          );
+      oval(u, w, radius, radius * 0.76, col);
+      if (prev && j < 14) box(u - 1, w - radius * 0.67, 2, 1, "#fffad7");
+      prev = u;
+      if (j === 2) box(u - sin(a) * 1.5, w + cos(a) * 1.5, 1, 1, ink);
+    }
+  }
+  function draw(p, t, done) {
+    if (!water) {
+      water = surface();
+      floorLayer = surface();
+      paintWater(pens(water.getContext("2d")));
+      const b = pens(floorLayer.getContext("2d")),
+        r = random(7734);
+      floor(b);
+      for (const [x, y] of [
+        [16, 88],
+        [184, 26],
+        [476, 96],
+        [439, 254],
+        [48, 251],
+        [498, 209],
+      ])
+        pads(b, x, y, r);
+      for (let x of [85, 427]) for (let y of [105, 224]) stoneLamp(b, x, y);
+      maple(b, r);
+    }
+    const { ctx, box, glow, oval } = p;
+    ctx.drawImage(water, 0, 0);
+    for (let i = 0; i < 6; i++) {
+      const a = t * (0.22 + i * 0.021) + i * 2.7;
+      const x = (i % 2 ? 460 : 49) + 26 * cos(a);
+      const y = 151 + sin(a) * (82 + 5 * i);
+      koi(p, x, y, Math.atan2(-95 * cos(a), 26 * sin(a)), t + i * 3, i % 3);
+    }
+    for (let i = 0; i < 148; i++) {
+      const x = (i * 89 + sin(t + i) * 4) % 512,
+        y = (i * 67) % 285;
+      box(x, y, 3 + 3 * cos(t * 1.6 + i * 7), 1, "#b8ffe08f");
+    }
+    ctx.drawImage(floorLayer, 0, 0);
+    for (let i = 0; i < done; i++) {
+      const [x, y] = point(162, Math.PI * (1.25 + i / 8));
+      glow(x, y, 16, "#ffc246", 0.8);
+      oval(x, y, 3, 2, "#fff6b8");
+    }
+    for (let i = 0; i < 26; i++) {
+      const x = (23 + i * 133 + t * 4) % 512,
+        y = (t * (4 + (i % 6)) + i * 193) % 288;
+      if (abs(x - CX) < 126 && y > 65 && y < 230) continue;
+      box(
+        x + sin(i + t) * 7,
+        y,
+        3 * cos(i + t),
+        2,
+        i % 2 ? "#ff7b32" : "#ffb44d",
+      );
+    }
+  }
+  return { draw, screen, world, SY };
+})();
+</script>
+    <script>
+// src/garden.js
+"use strict";
+Maai.garden = (() => {
+  const { sin, cos, abs, round, PI, min, max } = Math;
+  const { screen, SY } = Maai.pond;
+  const { at, BLOOM, gates, errors } = Maai.trail;
+  const { text, icon, gold, ivory, diamond, brush, width } = Maai.ui;
+  const ink = "#0c1023",
+    mint = "#91ffdc",
+    peach = "#ff936a";
+  const clothes = [
+    [
+      "#8b8398",
+      "#c2b9c3",
+      "#fff0d4",
+      "#fffde2",
+      "#282340",
+      "#524562",
+      "#91736f",
+    ],
+    [
+      "#174654",
+      "#237278",
+      "#46a69b",
+      "#a7e4c5",
+      "#132839",
+      "#305765",
+      "#808879",
+    ],
+  ];
+
+  function contact(f) {
+    // Bring the arms slightly forward in profile so the facing of both
+    // people stays legible even when one stands directly behind the other.
+    const reach = 6 + 8 * abs(cos(f.heading));
+    const a = f.pivot < 1 ? f.route.axis + PI : f.heading;
+    return screen(
+      (f.x + f.ux) * 0.5 + cos(a) * reach,
+      (f.y + f.uy) * 0.5 + sin(a) * reach,
+    );
+  }
+  function body(p, f, partner, t) {
+    const { ctx, line, oval, box, poly } = p;
+    const [low, mid, high, edge, hakama, fold, rim] = clothes[Number(partner)];
+    const [x, y] = partner ? screen(f.ux, f.uy) : screen(f.x, f.y);
+    const angle = partner && f.pivot < 1 ? f.route.axis + PI : f.heading;
+    const dx = cos(angle),
+      dy = sin(angle),
+      face = dx >= 0 ? 1 : -1;
+    const attached = f.offset !== 0;
+    const arc =
+      (f.heading - f.route.axis + Math.sign(f.offset) * PI) * f.offset;
+    const stride = partner
+      ? 100 - f.advance + f.carry - arc
+      : f.length + f.carry + arc;
+    const motion = attached && f.pivot < 1 ? 0 : sin((stride * PI) / 17);
+    const bob = round(abs(motion) * 1.5 + sin(2.6 * t + 0.6) * 0.52);
+    const waist = -14 + bob,
+      neck = waist - 12;
+    const lean = round(dx * 2),
+      head = neck - 5 + round(dy);
+    ctx.save();
+    ctx.translate(round(x), round(y));
+    const feet = [-1, 1]
+      .map((side) => {
+        const pivot = attached && !partner && f.pivot < 1;
+        const forward = pivot
+          ? side * (side === 1 ? 8 : 11)
+          : side * (9 + motion * 3);
+        const across = pivot && side === 1 ? 0 : side * 3.5;
+        return {
+          x: round(dx * forward - dy * across),
+          y:
+            round((dy * forward + dx * across) * SY) -
+            (!pivot && side * motion > 0.75 ? 2 : 0),
+          side,
+        };
+      })
+      .sort((a, b) => a.y - b.y);
+    for (const foot of feet) {
+      const { x: u, y: v, side } = foot,
+        bend = u < 0 ? -1 : 1;
+      const tip = round(u + dx * 4),
+        sole = round(v + dy * 2);
+      line(u - 2, v - 3, tip - 2, sole - 3, ink, 5);
+      line(u - 1, v - 2, tip - 1, sole - 2, "#d78055", 3);
+      box(tip - 1, sole - 2, 3, 1, "#ffcf88");
+      poly(
+        ink,
+        -6,
+        waist - 2,
+        6,
+        waist - 2,
+        u + 6,
+        v - 6,
+        u + 6,
+        v - 2,
+        u - 5,
+        v - 1,
+        u - 6,
+        v - 4,
+      );
+      poly(
+        hakama,
+        -5,
+        waist - 1,
+        5,
+        waist - 1,
+        u + 5,
+        v - 5,
+        u + 4,
+        v - 3,
+        u - 4,
+        v - 2,
+        u - 5,
+        v - 5,
+      );
+      poly(
+        fold,
+        bend * 4,
+        waist,
+        bend * 2,
+        waist + 1,
+        u - 1,
+        v - 4,
+        u + 4 * bend,
+        v - 4,
+      );
+      line(bend * 4, waist, u + 4 * bend, v - 5, rim);
+      line(0, waist + 2, u - bend, v - 4, ink);
+      line(-2 * bend, waist + 1, u - 3 * bend, v - 5, fold);
+      line(u - 3, v - 3, u + 1, v - 3, fold);
+    }
+    // The white and blue sleeves meet at the same projected hand. The arm
+    // on the open side follows the turn without reaching across the torso.
+    const [mx, my] = contact(f);
+    const handSide = attached
+      ? Math.sign((mx - x) * -dy + ((my - y) / SY) * dx)
+      : 0;
+    const arms = [-1, 1].map((side) => {
+      const linked = side === handSide;
+      const hx = linked ? mx - x : dx * (side > 0 ? 15 : 19) - dy * side * 6;
+      const hy = linked
+        ? my - y - 17
+        : (dy * (side > 0 ? 15 : 19) + dx * side * 6) * SY - 21 + side * 2;
+      const sx = lean - dy * side * 6,
+        sy = neck + 5 + dx * side * 3;
+      return {
+        sx,
+        sy,
+        hx,
+        hy,
+        front: linked ? my > y || abs(my - y) < 5 : sy > neck + 4 && dy > -0.6,
+      };
+    });
+    function arm({ sx, sy, hx, hy }, front) {
+      const ex = (sx + hx) * 0.5 - dx * 2,
+        ey = (sy + hy) * 0.5 + 3;
+      const ax = hx + (ex - hx) * 0.37,
+        ay = hy + (ey - hy) * 0.37;
+      for (const [color, r] of [
+        [ink, 4],
+        [front ? mid : low, 3],
+        [front ? high : mid, 2],
+      ]) {
+        const shift = r === 2 ? 1 : 0;
+        line(sx - r, sy - r - shift, ex - r, ey - r - shift, color, r * 2);
+        line(ex - r, ey - r - shift, ax - r, ay - r - shift, color, r * 2);
+      }
+      line(sx, sy - 3, ex, ey - 3, front ? edge : mid);
+      line(ax - 2, ay - 2, hx - 2, hy - 2, ink, 5);
+      line(ax - 1, ay - 1, hx - 1, hy - 1, "#ee9561", 3);
+      box(hx - 1, hy - 2, 3, 2, "#ffdc9b");
+    }
+    for (const v of arms) if (!v.front) arm(v, false);
+    poly(
+      ink,
+      -6,
+      waist,
+      lean - 8,
+      neck + 4,
+      lean - 4,
+      neck,
+      lean + 5,
+      neck,
+      lean + 8,
+      neck + 5,
+      7,
+      waist + 2,
+      -6,
+      waist + 2,
+    );
+    poly(
+      mid,
+      -5,
+      waist,
+      lean - 7,
+      neck + 4,
+      lean + 3,
+      neck + 1,
+      lean + 7,
+      neck + 5,
+      6,
+      waist,
+    );
+    poly(
+      high,
+      -3,
+      waist - 1,
+      lean - 6,
+      neck + 4,
+      lean + 3,
+      neck + 2,
+      lean + 6,
+      neck + 6,
+      3,
+      waist - 1,
+    );
+    if (dy > -0.5) {
+      line(lean - 4, neck + 2, lean + 3, neck + 10, low);
+      line(lean + 5, neck + 3, -2, waist - 1, edge, 2);
+    } else {
+      line(lean, neck + 1, 0, waist - 2, mid);
+      box(lean - 2, neck + 4, 4, 4, low);
+      box(lean - 1, neck + 5, 2, 2, edge);
+    }
+    box(-7, waist - 2, 15, 4, ink);
+    box(-5, waist - 1, 9, 1, fold);
+    line(2 * face, waist, 5 * face, waist + 4, ink, 2);
+    for (const v of arms) if (v.front) arm(v, true);
+    ctx.translate(lean, head);
+    ctx.scale(face, 1);
+    const hair = partner ? "#645669" : "#241b32",
+      litHair = partner ? "#afa4a4" : "#59405b";
+    oval(0, 0, 7, 7, ink);
+    oval(0, 0, 6, 6, hair);
+    if (dy > -0.62) {
+      const nose = round(4 * abs(dx));
+      oval(nose * 0.56, 2, 5, 4, "#bd6548");
+      oval(nose * 0.6, 2, 4, 4, "#f29860");
+      box(nose + 1, 1, 2, 3, "#ffd694");
+      box(nose + 2, 3, 2, 1, "#ffd694");
+      if (nose > 2) box(6, 3, 2, 1, "#ffcc7c");
+      for (const s of [-1, 1]) {
+        if (s === 1 && nose > 2) continue;
+        const k = nose + 2 * s;
+        box(k - 1, 1, 3, 1, ink);
+        box(k, 2, 1, 2, ink);
+      }
+      if (partner) {
+        box(nose - 2, 5, 4, 2, litHair);
+        box(nose, 6, 2, 1, edge);
+      }
+      poly(
+        hair,
+        -6,
+        -3,
+        5,
+        -4,
+        6,
+        0,
+        nose + 1,
+        -1,
+        nose - 2,
+        1,
+        nose - 3,
+        -1,
+        nose - 5,
+        3,
+        -5,
+        3,
+      );
+      if (nose >= 2) box(-1, 2, 1, 2, "#ffbf77");
+    } else {
+      line(-4, 3, 3, 4, ink, 2);
+      box(-2, 3, 4, 1, litHair);
+    }
+    poly(
+      litHair,
+      -6,
+      -2,
+      -4,
+      -5,
+      0,
+      -6,
+      5,
+      -4,
+      6,
+      -3,
+      2,
+      -4,
+      0,
+      -2,
+      -2,
+      -4,
+      -5,
+      -1,
+    );
+    line(-3, -6, 2, -6, partner ? "#ffdfa6" : "#95595a");
+    box(4, -5, 2, 1, partner ? edge : "#be7758");
+    if (!partner) {
+      const bx = -round(abs(dx) * 6),
+        by = -round(dy * 5) - 2;
+      oval(bx, by, 4, 4, ink);
+      oval(bx, by, 3, 3, hair);
+      box(bx - 2, by - 2, 4, 1, litHair);
+      box(bx - 2, by + 2, 5, 2, "#e62627");
+      box(bx - 2, by + 2, 2, 1, "#ffa238");
+      for (let j = 0; j < 2; j++)
+        for (let i = 1; i < 15; i++) {
+          const sx = bx - i * (0.58 + 0.4 * abs(dx)),
+            sy =
+              by +
+              2 +
+              i * (0.1 + 0.36 * j - dy * 0.31) +
+              sin(t * 5 - i * 0.43 + j) * i * 0.12;
+          box(sx, sy, 2, j ? 2 : 1, j ? "#ed2a21" : "#ff6638");
+        }
+    }
+    ctx.restore();
+  }
+  function circle(p, x, y, r, color, dotted = false, angle = 0) {
+    for (let i = 0; i < 60; i += dotted ? 4 : 1) {
+      const a = angle + (i * PI) / 30,
+        b = a + (dotted ? 0.205 : 0.107);
+      p.line(
+        x + r * cos(a),
+        y + SY * r * sin(a),
+        x + r * cos(b),
+        y + SY * r * sin(b),
+        color,
+      );
+    }
+  }
+  function arrow(p, x, y, a, c) {
+    const u = at(a, -6, -5),
+      v = at(a, -6, 5);
+    for (const [color, w] of [
+      [ink, 3],
+      [c, 1],
+    ]) {
+      const d = w === 3 ? -1 : 0;
+      for (const z of [u, v])
+        p.line(x + d, y + d, x + z.x + d, y + z.y * SY + d, color, w);
+    }
+  }
+  function lotus(p, x, y, mode, t) {
+    const { oval, poly, line, glow, sparkle } = p;
+    const hot = mode === 1,
+      done = mode === 2;
+    const tip = done ? mint : hot ? "#fff6b8" : "#ca9499",
+      petal = done ? "#21bd9d" : hot ? "#ff6850" : "#904f6a";
+    if (hot) glow(x, y, 27, "#ff9034", 0.7);
+    circle(
+      p,
+      x,
+      y,
+      BLOOM,
+      hot ? gold : done ? mint : "#b37c83",
+      !done,
+      t * 0.63,
+    );
+    oval(x, y + 3, 11, 4, "#2b153966");
+    for (let i = 0; i < 8; i++) {
+      const a = (i * PI) / 4;
+      const dx = cos(a),
+        dy = sin(a) * 0.69,
+        r = hot ? 11 + sin(t * 3) * 1.3 : 9;
+      poly(
+        ink,
+        x,
+        y,
+        x + dx * 6 - 4 * sin(a),
+        y + dy * 6 + 3 * dx,
+        x + dx * (r + 2),
+        y + dy * (r + 2),
+        x + dx * 6 + 4 * sin(a),
+        y + dy * 6 - 3 * dx,
+      );
+      poly(
+        petal,
+        x,
+        y,
+        x + dx * 5 - 3 * sin(a),
+        y + dy * 5 + 2 * dx,
+        x + dx * r,
+        y + dy * r,
+        x + dx * 5 + 3 * sin(a),
+        y + dy * 5 - 2 * dx,
+      );
+      line(x + dx * r * 0.72, y + dy * r * 0.72, x + dx * r, y + dy * r, tip);
+    }
+    oval(x, y, 4, 3, ink);
+    oval(x, y, 3, 2, hot ? gold : tip);
+    if (hot) sparkle(x, y, "#fffde4", 2);
+  }
+  function scene(p, f, t, history = [], review = false) {
+    const { ctx, line, glow, oval, box, sparkle, poly } = p;
+    const { axis, flowers } = f.route;
+    const [x, y] = screen(f.x, f.y),
+      [ux, uy] = screen(f.ux, f.uy);
+    const linked = f.offset !== 0;
+    const miss = f.phase === "miss";
+    const bloom = f.phase === "lit";
+    Maai.pond.draw(p, t, f.done);
+    const ahead = at(axis, -115);
+    if (!linked) {
+      const [tx, ty] = screen(ahead.x, ahead.y);
+      line(ux - 2, uy - 2, tx - 2, ty - 2, "#06233ca8", 4);
+      line(ux, uy, tx, ty, "#69cbf4");
+      for (let i = 0; i < 5; i++) {
+        const u = (i * 0.21 + t * 0.12) % 1;
+        arrow(p, ux + (tx - ux) * u, uy + (ty - uy) * u, axis + PI, "#81deff");
+      }
+      if (f.assisted || review || miss) {
+        for (const gate of gates(f)) {
+          const [a, b] = screen(gate.x, gate.y);
+          glow(a, b, 24, "#4efebe", 0.46);
+          circle(p, a, b, 15, "#123847");
+          circle(p, a, b, 14, mint, false, t * 0.36);
+          circle(p, a, b, 10, "#8ff5c9cc", true, -t * 0.47);
+          diamond(p, a, b, mint, 2);
+        }
+      }
+    }
+    // The current attempt stays on the boards as a pair of ribbons. Rewinding
+    // trims the very same samples that are used for replay.
+    for (let i = 1; i < history.length; i++) {
+      const s = history[i - 1],
+        z = history[i];
+      line(...screen(s.ux, s.uy), ...screen(z.ux, z.uy), "#6ee7ff93");
+      line(...screen(s.x, s.y), ...screen(z.x, z.y), "#ff9b70", 2);
+      if (s.pivot === 1 && z.pivot === 1) {
+        line(
+          ...screen(s.centerX, s.centerY),
+          ...screen(z.centerX, z.centerY),
+          "#ffe68b",
+          2,
+        );
+        if (i % 12 === 0) sparkle(...screen(z.centerX, z.centerY), ivory, 1);
+      }
+    }
+    for (const [i, flower] of flowers.entries()) {
+      const [a, b] = screen(flower.x, flower.y);
+      lotus(p, a, b, i < f.flower ? 2 : i === f.flower && linked ? 1 : 0, t);
+    }
+    for (const [a, b] of [
+      [x, y],
+      [ux, uy],
+    ]) {
+      oval(a, b + 1, 17, 5, "#080f2382");
+      oval(a, b, 10, 3, "#100e246e");
+    }
+    if (f.destination) {
+      const [a, b] = screen(f.destination.targetX, f.destination.targetY);
+      circle(p, a, b, 6, ivory, true, t * 2);
+    }
+    if (f.phase === "pivot") {
+      const foot = at(axis, 8);
+      const [a, b] = screen(f.startX + foot.x, f.startY + foot.y);
+      glow(a, b, 19, "#ffd559", 0.84);
+      circle(p, a, b, 12, gold, true, t * 2);
+    }
+    body(p, f, uy <= y, t);
+    body(p, f, uy > y, t);
+    if (linked) {
+      const [a, b] = screen((f.x + f.ux) * 0.5, (f.y + f.uy) * 0.5);
+      const [hx, hy] = contact(f);
+      const color = miss ? peach : gold;
+      line(hx, hy - 16, a, b, "#fff1aa4c");
+      glow(hx, hy - 17, 11, "#ffbf3b", 0.68);
+      sparkle(hx, hy - 17, "#ffffd3", 3);
+      if (f.pivot === 1) {
+        circle(p, a, b, 6, "#ffcf53");
+        glow(a, b, 10, "#ffaf3f", 0.66);
+        sparkle(a, b, "#ffffce", 3);
+        const dir = at(f.heading, 21);
+        const [tx, ty] = screen(f.centerX + dir.x, f.centerY + dir.y);
+        if (!bloom) {
+          line(a, b, tx, ty, "#fff3c097");
+          arrow(p, tx, ty, f.heading, color);
+        }
+      }
+      // Keep the destination visible when a body occludes the petals.
+      if (flowers[f.flower]) {
+        const flower = flowers[f.flower];
+        const [tx, ty] = screen(flower.x, flower.y);
+        if (
+          [
+            [x, y],
+            [ux, uy],
+          ].some(([u, v]) => abs(u - tx) < 18 && ty > v - 39 && ty < v + 6)
+        ) {
+          circle(p, tx, ty, BLOOM, "#ffc971ce", true, t * 0.63);
+          glow(tx, ty, 8, "#ff8627", 0.72);
+        }
+        sparkle(tx, ty, "#fffde4", 2);
+      }
+    } else {
+      const label = f.done === 0 && f.length < 15 && !review;
+      const h = max(51, y - 51);
+      poly(ink, x - 6, h, x + 6, h, x, h + 8);
+      poly("#ff4932", x - 4, h + 1, x + 4, h + 1, x, h + 6);
+      if (label) {
+        box(x - 12, h - 14, 24, 13, ink);
+        text(p, "TÚ", x, h - 11, ivory, "center", 1, 1);
+      }
+    }
+    if (bloom && !review) {
+      const [a, b] = screen(f.centerX, f.centerY);
+      const fade = ctx.globalAlpha;
+      ctx.globalAlpha *= min(1, (1.8 - f.age) * 2);
+      for (let i = 0; i < 30; i++) {
+        const angle = i * 2.39;
+        const r = (23 + (i % 8) * 8) * min(1, f.age * 1.6);
+        sparkle(
+          a + r * cos(angle),
+          b + sin(angle) * r * 0.58 - f.age * 15,
+          i % 3 ? gold : ivory,
+          i % 5 === 0 ? 2 : 1,
+        );
+      }
+      if (f.perfect) icon(p, "crane", a, b - 11 - f.age * 36, ivory);
+      ctx.globalAlpha = fade;
+    }
+  }
+  function prompt(g) {
+    if (g.error) return errors[g.error].join(". ");
+    if (g.phase === "enter") {
+      if (g.done === 0 && g.length < 8 && g.assisted)
+        return "Entra por uno de los dos aros verdes.";
+      if (g.assisted) return "Avanza hacia un aro, junto a la línea azul.";
+      return "Entra por un costado de tu pareja.";
+    }
+    if (g.phase === "pivot") return "Tenkan  ·  Gira para mirar con tu pareja.";
+    if (g.phase === "carry")
+      return g.flower > 0
+        ? "Sigue la curva hasta la siguiente flor."
+        : "Lleva la luz entre los dos hasta la flor.";
+    if (g.phase === "lit")
+      return g.perfect ? "¡Una grulla de luz!" : "Farol encendido";
+    return "";
+  }
+  function play(p, g, t, hover, hit) {
+    const { box, grad } = p;
+    scene(p, g, t, g.path);
+    grad(0, 0, 512, 50, ["#071126f7", "#0e1831c2", "#07162600"]);
+    grad(0, 245, 512, 43, ["#08132900", "#0b1028eb", "#0e0e22"]);
+    if (g.walking) hit("floor", 33, 38, 446, 210);
+    const tip = prompt(g);
+    const w = width(tip) + 30;
+    if (!g.error) {
+      box(256 - w / 2, 255, w, 25, "#15142af0");
+      diamond(p, 256 - w / 2 + 8, 267, mint, 2);
+      diamond(p, 256 + w / 2 - 8, 267, mint, 2);
+      text(p, tip, 256, 264, g.phase === "lit" ? gold : ivory, "center");
+    } else {
+      const [name, note] = errors[g.error];
+      box(256 - w / 2 + width(name) / 2, 242, w - width(name), 41, "#151329f9");
+      text(p, name.toUpperCase(), 256, 250, peach, "center", 2, 1);
+      text(p, note, 256, 267, ivory, "center");
+    }
+    if (!g.locked) {
+      for (const [left, id, label] of [
+        [10, "undo", "Z  Deshacer"],
+        [
+          408,
+          g.error ? "watch" : "resetWalk",
+          g.error ? "R  Revisar" : "Reiniciar",
+        ],
+      ]) {
+        const live = id !== "undo" || g.canUndo;
+        brush(
+          p,
+          left,
+          253,
+          93,
+          29,
+          live && (hover === id || (id === "undo" && g.error)),
+        );
+        text(
+          p,
+          label,
+          left + 46,
+          264,
+          live ? ivory : "#9d8495",
+          "center",
+          1,
+          1,
+        );
+        if (live) hit(id, left - 5, 249, 102, 39);
+      }
+    }
+  }
+  return { scene, play, prompt };
+})();
+</script>
+    <script>
 // src/game.js
 "use strict";
 Maai.game = (() => {
@@ -4032,6 +5455,28 @@ Maai.game = (() => {
       ],
       tip: "Estas escenas no son una guía para aprender a caer.",
     },
+    {
+      head: "La estela",
+      sub: "El tiempo avanza con tus pasos",
+      body: [
+        "Toca el suelo o usa las cuatro flechas.",
+        "La línea azul indica por dónde viene uke.",
+        "Avanza en diagonal hacia uno de sus costados.",
+        "Al encontrarte con tu pareja giras sobre un pie.",
+      ],
+      tip: "Z deshace unos pasos. Espacio reinicia el recorrido.",
+    },
+    {
+      head: "Un arco común",
+      sub: "Una luz entre dos personas",
+      body: [
+        "Tras el giro diriges la luz entre los dos.",
+        "Acércala a la flor dorada. La flecha indica",
+        "el rumbo. Para cambiarlo, toma una curva.",
+        "Prueba el otro costado para acortar el camino.",
+      ],
+      tip: "Los aros son pistas del juego. En el dojo hay más entradas.",
+    },
   ];
   function progress() {
     return {
@@ -4042,6 +5487,7 @@ Maai.game = (() => {
       duet: null,
       school: null,
       free: null,
+      trail: null,
       mirror: false,
       sound: true,
       guide: true,
@@ -4069,6 +5515,7 @@ Maai.game = (() => {
       for (const [k, limit] of [
         ["school", 6],
         ["free", 8],
+        ["trail", Maai.trail?.paths.length ?? 5],
       ])
         if (Number.isInteger(raw[k]) && raw[k] >= 0 && raw[k] <= limit)
           data[k] = raw[k];
@@ -4134,6 +5581,7 @@ Maai.game = (() => {
             ["chapters", "Capítulos", "gate"],
             ["echo", "El eco · Uke", "crane"],
             ["wave", "La ola · Ukemi", "wave"],
+            ["trail", "La estela", "lotus"],
             ["book", "Cuaderno", "book"],
             ["options", "Ajustes", "gear"],
           ];
@@ -4172,7 +5620,7 @@ Maai.game = (() => {
             ...(this.canReview ? [["watch", "Ver jugada", "play"]] : []),
             [
               "retry",
-              this.level.isUke || this.level.duet
+              this.level.isUke || this.level.duet || this.level.trail
                 ? "Reiniciar práctica"
                 : "Reiniciar capítulo",
             ],
@@ -4197,6 +5645,12 @@ Maai.game = (() => {
         case "farewell":
           return [["summary", "Ver resultado"]];
         case "result":
+          if (this.level.trail)
+            return [
+              ["other", "Otra orilla", "lotus"],
+              ["retry", "Repetir", "play"],
+              ["home", "Portada", "back"],
+            ];
           if (this.level.wave)
             return [
               ["free", this.level.free ? "Otra ronda" : "Ola libre", "wave"],
@@ -4248,6 +5702,8 @@ Maai.game = (() => {
     }
     go(screen, selected = 0) {
       if (this.screen === "play" && this.level?.wave) this.level.pending = 0;
+      if (this.screen === "play" && this.level?.trail)
+        this.level.destination = null;
       if (screen === "home") this.level = null;
       this.controls.clear();
       this.hover = "";
@@ -4271,6 +5727,12 @@ Maai.game = (() => {
     }
     echo(side = this.data.mirror ? -1 : 1) {
       this.level = new Maai.echo.Echo(this.data, side);
+      this.newRecording();
+      this.go("play");
+      this.sound("bell");
+    }
+    trail(mirror = false) {
+      this.level = new Maai.trail.Trail(this.data, mirror);
       this.newRecording();
       this.go("play");
       this.sound("bell");
@@ -4322,11 +5784,17 @@ Maai.game = (() => {
       const keys = [...this.controls.values()];
       return Number(keys.includes("right")) - Number(keys.includes("left"));
     }
+    get vertical() {
+      const keys = [...this.controls.values()];
+      return Number(keys.includes("down")) - Number(keys.includes("up"));
+    }
     get holding() {
       return [...this.controls.values()].includes("action");
     }
     down(key, id) {
       if (this.screen !== "play" || this.controls.has(key)) return;
+      if (this.level.trail && id === "action")
+        return this.activate("resetWalk");
       const held = this.holding;
       const combined = id === "roll-left" ? -1 : id === "roll-right" ? 1 : 0;
       if (combined) id = "action";
@@ -4359,6 +5827,16 @@ Maai.game = (() => {
         return;
       }
       if (id === "pause") return this.pause();
+      if (
+        this.screen === "play" &&
+        g.trail &&
+        (id === "undo" || id === "resetWalk")
+      ) {
+        this.controls.clear();
+        if (id === "undo") g.undo();
+        else g.press();
+        return;
+      }
       if (
         id === "watch" &&
         this.canReview &&
@@ -4407,7 +5885,9 @@ Maai.game = (() => {
           if (!g.guide) g.waitForFeet = false;
         }
         if (id === "sound") this.play(d.sound ? "unmute" : "mute");
-      } else if (id === "echo") return this.echo();
+      } else if (id === "trail") return this.trail();
+      else if (id === "other" && g?.trail) return this.trail(!g.mirror);
+      else if (id === "echo") return this.echo();
       else if (id === "wave") {
         this.resetDemo();
         this.go("wave");
@@ -4426,6 +5906,7 @@ Maai.game = (() => {
         this.level = null;
         this.go("home");
       } else if (id === "retry") {
+        if (g.trail) return this.trail(g.mirror);
         if (g.wave) return this.wave(g.free, g.startSide, g.steps);
         return g.isUke ? this.echo(g.dir) : this.start(g.index);
       } else if (id === "continue") return this.start(g.index + 1);
@@ -4436,7 +5917,15 @@ Maai.game = (() => {
         this.previous = this.screen;
         this.lastSelection = this.selected;
         this.page =
-          id === "book" && this.screen === "paused" && g?.wave ? 6 : 0;
+          id === "book" && this.screen === "paused"
+            ? g?.trail
+              ? 8
+              : g?.wave
+                ? 6
+                : g?.isUke
+                  ? 5
+                  : 0
+            : 0;
         this.go(id, id === "book" ? 1 : 0);
       } else if (id === "prev" || id === "next")
         this.page =
@@ -4473,7 +5962,12 @@ Maai.game = (() => {
         aligned = g.aligned;
       while (dt > 1e-9) {
         const step = Math.min(1 / 120, dt);
-        g.tick(step, this.axis);
+        if (g.trail) {
+          const phase = g.phase,
+            flower = g.flower;
+          g.tick(step, this.axis, this.vertical);
+          if (phase !== g.phase || flower !== g.flower) this.controls.clear();
+        } else g.tick(step, this.axis);
         this.recording.record(g, step);
         dt -= step;
       }
@@ -4482,6 +5976,8 @@ Maai.game = (() => {
         if (!aligned && g.aligned && g.phase === "turn") this.sound("align");
       }
       for (const event of g.events.splice(0)) {
+        if (g.trail && ["pivot", "carry", "bloom", "undo"].includes(event))
+          this.sound(event);
         if (event === "lit") this.sound(g.perfect ? "crane" : "lit");
         if (event === "turn" || event === "miss")
           this.sound(event === "miss" && g.repeated ? "select" : event);
@@ -4497,7 +5993,9 @@ Maai.game = (() => {
       if (g.finished) {
         const i = g.index,
           d = this.data;
-        if (g.wave) {
+        if (g.trail) {
+          d.trail = Math.max(d.trail ?? 0, g.cranes);
+        } else if (g.wave) {
           const record = g.free ? "free" : "school";
           d[record] = Math.max(d[record] ?? 0, g.cranes);
         } else if (g.isUke) {
@@ -4587,6 +6085,7 @@ Maai.paint = (() => {
     ctx.globalAlpha = 1;
   }
   function failure(g) {
+    if (g.trail) return Maai.trail.errors[g.error];
     if (g.wave) return Maai.wave.errors[g.error];
     return (g.isUke ? Maai.echo.errors : messages)[g.error];
   }
@@ -4621,6 +6120,7 @@ Maai.paint = (() => {
     return "Elige cuándo avanzar al aro.";
   }
   function prompt(g, held) {
+    if (g.trail) return Maai.garden.prompt(g);
     if (g.wave) return wavePrompt(g, held);
     if (g.isUke) {
       const arrow = (direction) => (direction < 0 ? "←" : "→");
@@ -4828,16 +6328,25 @@ Maai.paint = (() => {
         f = replay.current;
       const [tip, good] = Maai.replay.read(f);
       const actorTime = replay.cursor / Maai.replay.RATE;
-      Maai.bay.draw(
-        p,
-        f.light,
-        actorTime,
-        f.done + (g.isUke || g.duet ? 0 : precedingLights(g.index)),
-      );
+      if (f.trail)
+        Maai.garden.scene(
+          p,
+          f,
+          actorTime,
+          replay.frames.slice(0, Math.round(replay.cursor) + 1),
+          true,
+        );
+      else
+        Maai.bay.draw(
+          p,
+          f.light,
+          actorTime,
+          f.done + (g.isUke || g.duet ? 0 : precedingLights(g.index)),
+        );
       box(0, 0, 512, 288, "#1915323b");
       grad(0, 0, 512, 50, ["#100d23ef", "#161221aa", "#100d2300"]);
       text(p, "REPETICIÓN", 17, 15, ivory, "left", 1, 1);
-      text(p, "Cámara lenta", 111, 15, gold);
+      text(p, f.trail ? "Recorrido" : "Cámara lenta", 111, 15, gold);
       const focus = replay.focus;
       const highlight =
         hover === "focus" || (!replay.running && replay.cursor === focus.index);
@@ -4848,9 +6357,10 @@ Maai.paint = (() => {
       text(p, "Esc  Volver", 490, 15, soft, "right");
       const w = width(tip) + 30,
         c = good ? mint : gold;
-      box(256 - w / 2, 47, w, 27, "#171225ed");
-      box(256 - w / 2, 47, w, 1, c);
-      text(p, tip, 256, 57, c, "center");
+      const top = f.trail ? 32 : 47;
+      box(256 - w / 2, top, w, 24, "#171225ed");
+      box(256 - w / 2, top, w, 1, c);
+      text(p, tip, 256, top + 9, c, "center");
       // Mark the measured range on the boards, anchored to the body at that instant.
       if (f.wave) {
         if (f.phase === "lead" && f.ready) {
@@ -4859,7 +6369,7 @@ Maai.paint = (() => {
           line(x, 234, x + dx * 27, 234, mint, 2);
           icon(p, dx === 1 ? "right" : "left", x + dx * 27, 234, mint);
         }
-      } else if (f.phase !== "turn") {
+      } else if (!f.trail && f.phase !== "turn") {
         const x = f.isUke ? f.target : f.pool;
         const r = f.isUke ? 13 : g.chapter.radius;
         oval(x, 224, r, 6, "#ffcf756d");
@@ -4880,7 +6390,7 @@ Maai.paint = (() => {
           3,
         );
       }
-      Maai.actors.draw(p, f, actorTime);
+      if (!f.trail) Maai.actors.draw(p, f, actorTime);
       box(0, 247, 512, 41, "#131123f7");
       tile("back", "back", 32, 268);
       tile("left", "left", 80, 268);
@@ -4891,15 +6401,21 @@ Maai.paint = (() => {
         len = 309;
       text(
         p,
-        f.wave
-          ? f.phase === "roll" || f.phase === "rise"
-            ? "APOYO"
-            : "RECEPCIÓN"
-          : f.isUke
-            ? "CONTACTO"
-            : f.phase === "turn"
-              ? "GIRO"
-              : "ENTRADA",
+        f.trail
+          ? f.phase === "pivot"
+            ? "PIVOTE"
+            : f.offset
+              ? "CURVA"
+              : "ENTRADA"
+          : f.wave
+            ? f.phase === "roll" || f.phase === "rise"
+              ? "APOYO"
+              : "RECEPCIÓN"
+            : f.isUke
+              ? "CONTACTO"
+              : f.phase === "turn"
+                ? "GIRO"
+                : "ENTRADA",
         x,
         253,
         soft,
@@ -4931,19 +6447,23 @@ Maai.paint = (() => {
       g &&
       (["play", "paused", "result"].includes(screen) ||
         (["book", "options"].includes(screen) && app.previous === "paused"));
-    Maai.bay.draw(
-      p,
-      inGame ? g.light : screen === "duet" ? Maai.tide.duet.light : 0,
-      wind,
-      inGame
-        ? g.isUke || g.duet
-          ? g.done
-          : g.done + precedingLights(g.index)
-        : screen === "duet"
-          ? 0
-          : precedingLights(data.cleared),
-    );
-    if (screen === "play") {
+    if (inGame && g.trail) {
+      if (screen === "play") Maai.garden.play(p, g, wind, hover, hit);
+      else Maai.garden.scene(p, g, wind, g.path);
+    } else
+      Maai.bay.draw(
+        p,
+        inGame ? g.light : screen === "duet" ? Maai.tide.duet.light : 0,
+        wind,
+        inGame
+          ? g.isUke || g.duet
+            ? g.done
+            : g.done + precedingLights(g.index)
+          : screen === "duet"
+            ? 0
+            : precedingLights(data.cleared),
+      );
+    if (screen === "play" && !g.trail) {
       grad(0, 0, 512, 58, ["#100d23ef", "#1a13289a", "#21132800"]);
       grad(0, 236, 512, 52, ["#10102300", "#121123eb", "#100d20"]);
       if (g.isUke && g.assist && ["invite", "follow"].includes(g.phase)) {
@@ -5006,8 +6526,10 @@ Maai.paint = (() => {
         ctx.globalAlpha = fade;
       }
     }
-    Maai.actors.draw(p, inGame ? g : null, wind);
-    if (!inGame || !g.wave) Maai.bay.leaves(p, wind);
+    if (!inGame || !g.trail) {
+      Maai.actors.draw(p, inGame ? g : null, wind);
+      if (!inGame || !g.wave) Maai.bay.leaves(p, wind);
+    }
     if (screen === "home") {
       grad(
         0,
@@ -5017,14 +6539,15 @@ Maai.paint = (() => {
         ["#100d22ec", "#150e26da", "#190e27ab", "#180e2500"],
         true,
       );
-      title(p, 27, 42);
-      for (let i = 0; i < items.length; i++) row(i, 46, 117 + 22 * i, 164, 21);
+      title(p, 27, 29);
+      for (let i = 0; i < items.length; i++) row(i, 46, 106 + 21 * i, 164, 20);
       keys(35, 262, "↑ ↓", "Elegir");
       keys(114, 262, "Enter", "Confirmar");
       music(app.fullscreen ? 463 : 492, 20);
       if (app.fullscreen) tile("full", "full", 492, 20);
     } else if (screen === "play") {
-      if (g.duet) icon(p, "gate", 21, 19, gold);
+      if (g.trail) icon(p, "lotus", 21, 19, gold);
+      else if (g.duet) icon(p, "gate", 21, 19, gold);
       else
         text(
           p,
@@ -5079,6 +6602,26 @@ Maai.paint = (() => {
       }
       music(462, 19);
       tile("pause", "pause", 492, 19);
+      if (g.trail) {
+        const info =
+          g.phase === "enter" && g.done === 0
+            ? "Toca el suelo o usa las flechas"
+            : g.phase === "carry"
+              ? "Flor " +
+                (g.flower + 1) +
+                " / " +
+                g.route.flowers.length +
+                "   ·   Sigue la luz"
+              : g.phase === "enter"
+                ? "Uke avanza cuando tú caminas"
+                : null;
+        if (info) {
+          const w = width(info) + 14;
+          box(256 - w / 2, 31, w, 14, "#0b172be8");
+          text(p, info, 256, 35, gold, "center");
+        }
+        return buttons;
+      }
       if (
         g.phase === "approach" ||
         g.phase === "invite" ||
@@ -5314,24 +6857,26 @@ Maai.paint = (() => {
       row(2, 178, 225, 156);
     } else if (screen === "result") {
       const last = g.index === chapters.length - 1;
-      const note = g.wave
-        ? (g.free ? "Ronda libre" : "Escuela") +
-          "  ·  Récord de grullas " +
-          data[g.free ? "free" : "school"] +
-          " / " +
-          g.total
-        : g.isUke
-          ? "Uke  ·  Récord de grullas " + data.echo + " / " + g.total
-          : g.duet
-            ? "Pausa e impulso  ·  Récord de grullas " +
-              data.duet +
-              " / " +
-              g.total
-            : [
-                "La distancia cambia con cada paso.",
-                "Entrar también es tomar la iniciativa.",
-                "La última luz ya flota en la bahía.",
-              ][g.index];
+      const note = g.trail
+        ? "Estanque  ·  Récord de grullas " + data.trail + " / " + g.total
+        : g.wave
+          ? (g.free ? "Ronda libre" : "Escuela") +
+            "  ·  Récord de grullas " +
+            data[g.free ? "free" : "school"] +
+            " / " +
+            g.total
+          : g.isUke
+            ? "Uke  ·  Récord de grullas " + data.echo + " / " + g.total
+            : g.duet
+              ? "Pausa e impulso  ·  Récord de grullas " +
+                data.duet +
+                " / " +
+                g.total
+              : [
+                  "La distancia cambia con cada paso.",
+                  "Entrar también es tomar la iniciativa.",
+                  "La última luz ya flota en la bahía.",
+                ][g.index];
       panel(last ? "Entre mareas" : g.chapter.name, note, 23, 267, 340);
       for (let i = 0; i < g.total; i++)
         Maai.bay.lantern(
@@ -5519,6 +7064,21 @@ Maai.instrument = function () {
         surf(0.24, 630, 0.87, 0.15);
         note(-12, 0.14, 0.53);
         break;
+      case "pivot":
+        surf(0.16, 870, 0.62, 0.19);
+        pluck(2, 0.64);
+        break;
+      case "carry":
+        pluck(9, 0.65);
+        break;
+      case "bloom":
+        pluck(14, 0.78);
+        pluck(21, 0.58, 0.09);
+        break;
+      case "undo":
+        pluck(9, 0.44);
+        pluck(4, 0.42, 0.055);
+        break;
       case "roll":
         surf(0.18, 780, 0.94, 0.32);
         note(-5, 0.076, 0.7);
@@ -5587,6 +7147,10 @@ Maai.instrument = function () {
     KeyA: "left",
     ArrowRight: "right",
     KeyD: "right",
+    ArrowUp: "up",
+    KeyW: "up",
+    ArrowDown: "down",
+    KeyS: "down",
     Space: "action",
   };
   let regions = [],
@@ -5650,13 +7214,14 @@ Maai.instrument = function () {
       if (!event.repeat) activate("focus");
       return;
     }
+    if (code === "KeyZ" && app.screen === "play" && app.level.trail) {
+      event.preventDefault();
+      if (!event.repeat) activate("undo");
+      return;
+    }
     if (
       !map[code] &&
       ![
-        "ArrowUp",
-        "ArrowDown",
-        "KeyW",
-        "KeyS",
         "KeyM",
         "KeyP",
         "Enter",
@@ -5698,26 +7263,37 @@ Maai.instrument = function () {
     redraw();
   });
   window.addEventListener("keyup", (event) => app.up(event.code));
-  function region(event) {
+  function position(event) {
     const rect = canvas.getBoundingClientRect();
     const x = ((event.clientX - rect.left) * 512) / rect.width,
       y = ((event.clientY - rect.top) * 288) / rect.height;
+    return [x, y];
+  }
+  function region(event) {
+    const [x, y] = position(event);
     return regions.find(
       (b) => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h,
     )?.id;
   }
-  let scrubbing = null;
+  let scrubbing = null,
+    guiding = null;
+  function direct(event) {
+    if (app.screen !== "play" || !app.level.trail) return;
+    app.level.aim(...Maai.pond.world(...position(event)));
+  }
   function scrub(event) {
     const rect = canvas.getBoundingClientRect();
     const x = ((event.clientX - rect.left) * 512) / rect.width;
     app.review.seek((x - 172) / 309);
   }
   canvas.addEventListener("pointermove", (event) => {
+    if (guiding === event.pointerId) return direct(event);
     if (scrubbing === event.pointerId && app.screen === "review")
       return scrub(event);
     if (event.pointerType === "touch") return;
     const id = region(event);
-    canvas.style.cursor = id ? "pointer" : "default";
+    canvas.style.cursor =
+      id === "floor" ? "crosshair" : id ? "pointer" : "default";
     app.hover = id;
     const index = app.items.findIndex((r) => r[0] === id);
     if (index >= 0 && app.selected !== index) {
@@ -5735,6 +7311,12 @@ Maai.instrument = function () {
     canvas.focus({ preventScroll: true });
     const id = region(event);
     if (!id) return;
+    if (id === "floor") {
+      canvas.setPointerCapture(event.pointerId);
+      sounds.start(app.data.sound);
+      guiding = event.pointerId;
+      return direct(event);
+    }
     if (id === "seek") {
       canvas.setPointerCapture(event.pointerId);
       scrubbing = event.pointerId;
@@ -5753,16 +7335,23 @@ Maai.instrument = function () {
       activate(id);
     }
   });
-  canvas.addEventListener("pointerup", (event) =>
-    app.up("p" + event.pointerId),
-  );
+  canvas.addEventListener("pointerup", (event) => {
+    if (guiding === event.pointerId) guiding = null;
+    if (scrubbing === event.pointerId) scrubbing = null;
+    app.up("p" + event.pointerId);
+  });
   function cancel(event) {
+    if (guiding === event.pointerId) {
+      guiding = null;
+      app.pause();
+    }
     if (scrubbing === event.pointerId) scrubbing = null;
     if (app.controls.has("p" + event.pointerId)) app.pause();
   }
   canvas.addEventListener("pointercancel", cancel);
   canvas.addEventListener("lostpointercapture", cancel);
   function blur() {
+    guiding = scrubbing = null;
     app.pause();
     then = undefined;
     redraw();

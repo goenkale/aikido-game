@@ -145,6 +145,21 @@ Maai.instrument = function () {
         surf(0.24, 630, 0.87, 0.15);
         note(-12, 0.14, 0.53);
         break;
+      case "pivot":
+        surf(0.16, 870, 0.62, 0.19);
+        pluck(2, 0.64);
+        break;
+      case "carry":
+        pluck(9, 0.65);
+        break;
+      case "bloom":
+        pluck(14, 0.78);
+        pluck(21, 0.58, 0.09);
+        break;
+      case "undo":
+        pluck(9, 0.44);
+        pluck(4, 0.42, 0.055);
+        break;
       case "roll":
         surf(0.18, 780, 0.94, 0.32);
         note(-5, 0.076, 0.7);

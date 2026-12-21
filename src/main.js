@@ -16,6 +16,10 @@
     KeyA: "left",
     ArrowRight: "right",
     KeyD: "right",
+    ArrowUp: "up",
+    KeyW: "up",
+    ArrowDown: "down",
+    KeyS: "down",
     Space: "action",
   };
   let regions = [],
@@ -79,13 +83,14 @@
       if (!event.repeat) activate("focus");
       return;
     }
+    if (code === "KeyZ" && app.screen === "play" && app.level.trail) {
+      event.preventDefault();
+      if (!event.repeat) activate("undo");
+      return;
+    }
     if (
       !map[code] &&
       ![
-        "ArrowUp",
-        "ArrowDown",
-        "KeyW",
-        "KeyS",
         "KeyM",
         "KeyP",
         "Enter",
@@ -127,26 +132,37 @@
     redraw();
   });
   window.addEventListener("keyup", (event) => app.up(event.code));
-  function region(event) {
+  function position(event) {
     const rect = canvas.getBoundingClientRect();
     const x = ((event.clientX - rect.left) * 512) / rect.width,
       y = ((event.clientY - rect.top) * 288) / rect.height;
+    return [x, y];
+  }
+  function region(event) {
+    const [x, y] = position(event);
     return regions.find(
       (b) => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h,
     )?.id;
   }
-  let scrubbing = null;
+  let scrubbing = null,
+    guiding = null;
+  function direct(event) {
+    if (app.screen !== "play" || !app.level.trail) return;
+    app.level.aim(...Maai.pond.world(...position(event)));
+  }
   function scrub(event) {
     const rect = canvas.getBoundingClientRect();
     const x = ((event.clientX - rect.left) * 512) / rect.width;
     app.review.seek((x - 172) / 309);
   }
   canvas.addEventListener("pointermove", (event) => {
+    if (guiding === event.pointerId) return direct(event);
     if (scrubbing === event.pointerId && app.screen === "review")
       return scrub(event);
     if (event.pointerType === "touch") return;
     const id = region(event);
-    canvas.style.cursor = id ? "pointer" : "default";
+    canvas.style.cursor =
+      id === "floor" ? "crosshair" : id ? "pointer" : "default";
     app.hover = id;
     const index = app.items.findIndex((r) => r[0] === id);
     if (index >= 0 && app.selected !== index) {
@@ -164,6 +180,12 @@
     canvas.focus({ preventScroll: true });
     const id = region(event);
     if (!id) return;
+    if (id === "floor") {
+      canvas.setPointerCapture(event.pointerId);
+      sounds.start(app.data.sound);
+      guiding = event.pointerId;
+      return direct(event);
+    }
     if (id === "seek") {
       canvas.setPointerCapture(event.pointerId);
       scrubbing = event.pointerId;
@@ -182,16 +204,23 @@
       activate(id);
     }
   });
-  canvas.addEventListener("pointerup", (event) =>
-    app.up("p" + event.pointerId),
-  );
+  canvas.addEventListener("pointerup", (event) => {
+    if (guiding === event.pointerId) guiding = null;
+    if (scrubbing === event.pointerId) scrubbing = null;
+    app.up("p" + event.pointerId);
+  });
   function cancel(event) {
+    if (guiding === event.pointerId) {
+      guiding = null;
+      app.pause();
+    }
     if (scrubbing === event.pointerId) scrubbing = null;
     if (app.controls.has("p" + event.pointerId)) app.pause();
   }
   canvas.addEventListener("pointercancel", cancel);
   canvas.addEventListener("lostpointercapture", cancel);
   function blur() {
+    guiding = scrubbing = null;
     app.pause();
     then = undefined;
     redraw();

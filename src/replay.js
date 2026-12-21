@@ -67,6 +67,14 @@ Maai.replay = (() => {
       this.elapsed = 0;
     }
     record(g, dt) {
+      if (g.trail) {
+        if (
+          (g.phase === "lit" || g.phase === "miss") &&
+          this.last?.at(-1) !== g.path.at(-1)
+        )
+          this.last = g.archive();
+        return;
+      }
       if (g.phase === "return" || g.phase === "finish") return;
       const end = g.phase === "miss" || g.phase === "lit";
       if (end && this.frames.length === 0) return;
@@ -110,6 +118,12 @@ Maai.replay = (() => {
     const change = frames.findIndex((f) => f.response);
     if (change >= 0) return { index: change, label: "Cambio de ritmo" };
     const last = frames.at(-1);
+    if (last.trail) {
+      const pivot = frames.findIndex((f) => f.phase === "pivot");
+      return pivot < 0
+        ? { index: frames.length - 1, label: "Entrada" }
+        : { index: pivot, label: "Pivote" };
+    }
     if (last.wave) {
       const land = frames.findIndex((f) => f.aligned);
       if (land >= 0) return { index: land, label: "Apoyo" };
@@ -173,6 +187,15 @@ Maai.replay = (() => {
     }
   }
   function read(f) {
+    if (f.trail) {
+      if (f.error) return [Maai.trail.errors[f.error][1], false];
+      if (f.phase === "lit")
+        return ["Las dos trayectorias llegan juntas.", true];
+      if (f.phase === "pivot")
+        return ["El pie queda fijo mientras cambia el frente.", true];
+      if (f.phase === "carry") return ["La luz guía la curva de ambos.", true];
+      return ["Avanza hasta un costado de tu pareja.", false];
+    }
     if (f.wave) {
       if (f.phase === "rise") return ["Ya recuperas la postura.", false];
       if (f.phase === "roll") {

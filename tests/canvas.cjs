@@ -84,7 +84,12 @@ function shot(name) {
 tick();
 label(/Comenzar/);
 shot("home");
-touch(117, 212);
+if (process.argv.includes("--trail")) {
+  garden();
+  console.log(filename, "· La estela OK");
+  return;
+}
+touch(117, 221);
 lift();
 label(/chaqueta/);
 key("ArrowRight");
@@ -95,6 +100,7 @@ key("Enter");
 label(/Sonido/);
 shot("options");
 key("Escape");
+key("ArrowUp");
 key("ArrowUp");
 key("ArrowUp");
 key("ArrowUp");
@@ -299,7 +305,7 @@ assert(Number.isInteger(saved.duet));
 key("ArrowUp");
 label(/Portada/);
 key("Enter");
-touch(116, 171);
+touch(116, 158);
 lift();
 label(/Eres uke/);
 shot("echo");
@@ -351,7 +357,7 @@ label(/←/);
 key("Escape");
 key("ArrowUp");
 key("Enter");
-touch(110, 193);
+touch(110, 180);
 lift();
 label(/La ola.*Aprender/);
 tick(50);
@@ -466,8 +472,128 @@ assert.equal(records.free, 8);
 assert.equal(records.cleared, 3);
 assert.equal(records.duet, saved.duet);
 assert.equal(records.school, 6);
+key("Escape");
+garden();
+const after = JSON.parse([...store.values()][0]);
+assert.deepEqual({ ...after, trail: null }, records);
 const pixels = canvas.getContext("2d").getImageData(0, 0, 512, 288).data;
 assert(new Set(new Uint32Array(pixels.buffer)).size > 500);
 console.log(
-  "Canvas, menús, entradas, pausa, repeticiones, campaña completa, Dos aguas, El eco, La ola y Ola libre OK",
+  filename,
+  "· Canvas, campaña, Dos aguas, El eco, La ola, Ola libre y La estela OK",
 );
+
+function garden() {
+  const tap = (x, y) => {
+    touch(x, y);
+    lift();
+    tick();
+  };
+  tap(132, 200);
+  label(/dos aros verdes/);
+  shot("garden");
+  // Use the keyboard to encounter uke head on and undo the last stretch.
+  down("ArrowRight");
+  until(/De frente/);
+  up("ArrowRight");
+  shot("garden-clash");
+  tap(453, 265);
+  key("KeyC");
+  label(/Repetición.*costado/);
+  key("Escape");
+  key("KeyZ");
+  label(/Avanza hacia/);
+  key("Space");
+  label(/dos aros verdes/);
+  // A cancelled drag must pause and clear any autonomous walk.
+  touch(250, 124);
+  tick(3);
+  events.pointercancel({ pointerId: 1 });
+  tick();
+  label(/Seguir/);
+  key("Enter");
+  tick(34);
+  label(/Avanza hacia/);
+  tap(455, 267);
+  label(/dos aros verdes/);
+  down("KeyD");
+  down("ArrowUp");
+  tick(15);
+  up("ArrowUp");
+  until(/Tenkan/);
+  up("KeyD");
+  tick(5);
+  shot("garden-turn");
+  until(/Lleva la luz/);
+  down("ArrowRight");
+  tick(2);
+  up("ArrowRight");
+  label(/contracorriente/);
+  tap(67, 259);
+  label(/Lleva la luz/);
+  down("KeyA");
+  until(/grulla/);
+  up("KeyA");
+  tick(7);
+  shot("garden-bloom");
+  key("KeyR");
+  key("KeyC");
+  label(/pie queda fijo/);
+  shot("garden-focus");
+  key("Escape");
+  until(/Avanza hacia/);
+  key("Escape");
+  key("ArrowDown");
+  key("ArrowDown");
+  key("ArrowDown");
+  key("Enter");
+  label(/Toca el suelo/);
+  shot("garden-book");
+  key("ArrowRight");
+  shot("garden-book2");
+  key("Escape");
+  key("Escape");
+  // Choose sides by the visible course. Touch the bright flower using
+  // rendered pixels rather than reading a target from the game object.
+  for (const [i, [x, y, count]] of [
+    [260, 124, 1],
+    [300, 141, 2],
+    [289, 169, 2],
+    [294, 166, 3],
+  ].entries()) {
+    label(/Avanza hacia|Entra por un costado/);
+    tap(x, y);
+    until(/Lleva la luz/);
+    for (let n = 0; n < count; n++) {
+      shot("garden-" + i + "-" + n);
+      const flower = mark(0xfffde4, 124, 70, 270, 160);
+      assert(
+        flower,
+        "Flower must be visible on course " + (i + 2) + ", target " + (n + 1),
+      );
+      tap(flower[0], flower[1] + 2);
+      // Petals are visited in order. Wait for the next burst of gold.
+      if (n + 1 === count) until(/grulla/);
+      else {
+        until(/Sigue la curva/);
+        for (let j = 0; j < 52; j++) {
+          const current = mark(0xfffde4, 124, 70, 270, 160);
+          if (
+            current &&
+            Math.hypot(current[0] - flower[0], current[1] - flower[1]) > 20
+          )
+            break;
+          tick();
+        }
+      }
+    }
+    tick(10);
+    shot("garden-lit" + i);
+    until(i === 3 ? /Otra orilla/ : /Entra por un costado/);
+  }
+  shot("garden-result");
+  assert.equal(JSON.parse([...store.values()][0]).trail, 5);
+  key("Enter");
+  label(/dos aros verdes/);
+  shot("garden-opposite");
+}

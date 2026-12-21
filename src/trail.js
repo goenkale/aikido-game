@@ -35,7 +35,7 @@ Maai.trail = (() => {
       0.94,
       [
         [-60, -34],
-        [-92, 24],
+        [-84, 52],
         [-33, 75],
       ],
     ],
@@ -223,6 +223,8 @@ Maai.trail = (() => {
       // Aiming at the near edge of a suggested flank should still take
       // the player through it. Keep the chosen direction, including errors.
       const length = hypot(x - this.x, y - this.y);
+      const targetX = x,
+        targetY = y;
       if (
         this.phase === "enter" &&
         length > 1 &&
@@ -231,7 +233,7 @@ Maai.trail = (() => {
         x += ((x - this.x) * 25) / length;
         y += ((y - this.y) * 25) / length;
       }
-      this.destination = { x, y, nearest: Infinity };
+      this.destination = { x, y, targetX, targetY, nearest: Infinity };
     }
     meet() {
       const { axis, flowers } = this.route;

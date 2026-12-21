@@ -178,6 +178,13 @@ Maai.ui = (() => {
   }
   function icon(p, id, x, y, c = gold) {
     const { box, line, poly, oval } = p;
+    if (id === "lotus") {
+      for (let d of [-1, 1]) {
+        poly(c, x, y + 4, x + 6 * d, y + 3, x + 9 * d, y - 3, x + 4 * d, y - 1);
+        line(x + d, y + 5, x + 6 * d, y + 5, c);
+      }
+      poly(c, x, y + 4, x - 3, y, x, y - 6, x + 3, y);
+    }
     if (id === "play") {
       poly(c, x - 3, y - 5, x + 4, y, x - 3, y + 5);
     }

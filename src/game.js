@@ -91,6 +91,28 @@ Maai.game = (() => {
       ],
       tip: "Estas escenas no son una guía para aprender a caer.",
     },
+    {
+      head: "La estela",
+      sub: "El tiempo avanza con tus pasos",
+      body: [
+        "Toca el suelo o usa las cuatro flechas.",
+        "La línea azul indica por dónde viene uke.",
+        "Avanza en diagonal hacia uno de sus costados.",
+        "Al encontrarte con tu pareja giras sobre un pie.",
+      ],
+      tip: "Z deshace unos pasos. Espacio reinicia el recorrido.",
+    },
+    {
+      head: "Un arco común",
+      sub: "Una luz entre dos personas",
+      body: [
+        "Tras el giro diriges la luz entre los dos.",
+        "Acércala a la flor dorada. La flecha indica",
+        "el rumbo. Para cambiarlo, toma una curva.",
+        "Prueba el otro costado para acortar el camino.",
+      ],
+      tip: "Los aros son pistas del juego. En el dojo hay más entradas.",
+    },
   ];
   function progress() {
     return {
@@ -101,6 +123,7 @@ Maai.game = (() => {
       duet: null,
       school: null,
       free: null,
+      trail: null,
       mirror: false,
       sound: true,
       guide: true,
@@ -128,6 +151,7 @@ Maai.game = (() => {
       for (const [k, limit] of [
         ["school", 6],
         ["free", 8],
+        ["trail", Maai.trail?.paths.length ?? 5],
       ])
         if (Number.isInteger(raw[k]) && raw[k] >= 0 && raw[k] <= limit)
           data[k] = raw[k];
@@ -193,6 +217,7 @@ Maai.game = (() => {
             ["chapters", "Capítulos", "gate"],
             ["echo", "El eco · Uke", "crane"],
             ["wave", "La ola · Ukemi", "wave"],
+            ["trail", "La estela", "lotus"],
             ["book", "Cuaderno", "book"],
             ["options", "Ajustes", "gear"],
           ];
@@ -231,7 +256,7 @@ Maai.game = (() => {
             ...(this.canReview ? [["watch", "Ver jugada", "play"]] : []),
             [
               "retry",
-              this.level.isUke || this.level.duet
+              this.level.isUke || this.level.duet || this.level.trail
                 ? "Reiniciar práctica"
                 : "Reiniciar capítulo",
             ],
@@ -256,6 +281,12 @@ Maai.game = (() => {
         case "farewell":
           return [["summary", "Ver resultado"]];
         case "result":
+          if (this.level.trail)
+            return [
+              ["other", "Otra orilla", "lotus"],
+              ["retry", "Repetir", "play"],
+              ["home", "Portada", "back"],
+            ];
           if (this.level.wave)
             return [
               ["free", this.level.free ? "Otra ronda" : "Ola libre", "wave"],
@@ -307,6 +338,8 @@ Maai.game = (() => {
     }
     go(screen, selected = 0) {
       if (this.screen === "play" && this.level?.wave) this.level.pending = 0;
+      if (this.screen === "play" && this.level?.trail)
+        this.level.destination = null;
       if (screen === "home") this.level = null;
       this.controls.clear();
       this.hover = "";
@@ -330,6 +363,12 @@ Maai.game = (() => {
     }
     echo(side = this.data.mirror ? -1 : 1) {
       this.level = new Maai.echo.Echo(this.data, side);
+      this.newRecording();
+      this.go("play");
+      this.sound("bell");
+    }
+    trail(mirror = false) {
+      this.level = new Maai.trail.Trail(this.data, mirror);
       this.newRecording();
       this.go("play");
       this.sound("bell");
@@ -381,11 +420,17 @@ Maai.game = (() => {
       const keys = [...this.controls.values()];
       return Number(keys.includes("right")) - Number(keys.includes("left"));
     }
+    get vertical() {
+      const keys = [...this.controls.values()];
+      return Number(keys.includes("down")) - Number(keys.includes("up"));
+    }
     get holding() {
       return [...this.controls.values()].includes("action");
     }
     down(key, id) {
       if (this.screen !== "play" || this.controls.has(key)) return;
+      if (this.level.trail && id === "action")
+        return this.activate("resetWalk");
       const held = this.holding;
       const combined = id === "roll-left" ? -1 : id === "roll-right" ? 1 : 0;
       if (combined) id = "action";
@@ -418,6 +463,16 @@ Maai.game = (() => {
         return;
       }
       if (id === "pause") return this.pause();
+      if (
+        this.screen === "play" &&
+        g.trail &&
+        (id === "undo" || id === "resetWalk")
+      ) {
+        this.controls.clear();
+        if (id === "undo") g.undo();
+        else g.press();
+        return;
+      }
       if (
         id === "watch" &&
         this.canReview &&
@@ -466,7 +521,9 @@ Maai.game = (() => {
           if (!g.guide) g.waitForFeet = false;
         }
         if (id === "sound") this.play(d.sound ? "unmute" : "mute");
-      } else if (id === "echo") return this.echo();
+      } else if (id === "trail") return this.trail();
+      else if (id === "other" && g?.trail) return this.trail(!g.mirror);
+      else if (id === "echo") return this.echo();
       else if (id === "wave") {
         this.resetDemo();
         this.go("wave");
@@ -485,6 +542,7 @@ Maai.game = (() => {
         this.level = null;
         this.go("home");
       } else if (id === "retry") {
+        if (g.trail) return this.trail(g.mirror);
         if (g.wave) return this.wave(g.free, g.startSide, g.steps);
         return g.isUke ? this.echo(g.dir) : this.start(g.index);
       } else if (id === "continue") return this.start(g.index + 1);
@@ -495,7 +553,15 @@ Maai.game = (() => {
         this.previous = this.screen;
         this.lastSelection = this.selected;
         this.page =
-          id === "book" && this.screen === "paused" && g?.wave ? 6 : 0;
+          id === "book" && this.screen === "paused"
+            ? g?.trail
+              ? 8
+              : g?.wave
+                ? 6
+                : g?.isUke
+                  ? 5
+                  : 0
+            : 0;
         this.go(id, id === "book" ? 1 : 0);
       } else if (id === "prev" || id === "next")
         this.page =
@@ -532,7 +598,12 @@ Maai.game = (() => {
         aligned = g.aligned;
       while (dt > 1e-9) {
         const step = Math.min(1 / 120, dt);
-        g.tick(step, this.axis);
+        if (g.trail) {
+          const phase = g.phase,
+            flower = g.flower;
+          g.tick(step, this.axis, this.vertical);
+          if (phase !== g.phase || flower !== g.flower) this.controls.clear();
+        } else g.tick(step, this.axis);
         this.recording.record(g, step);
         dt -= step;
       }
@@ -541,6 +612,8 @@ Maai.game = (() => {
         if (!aligned && g.aligned && g.phase === "turn") this.sound("align");
       }
       for (const event of g.events.splice(0)) {
+        if (g.trail && ["pivot", "carry", "bloom", "undo"].includes(event))
+          this.sound(event);
         if (event === "lit") this.sound(g.perfect ? "crane" : "lit");
         if (event === "turn" || event === "miss")
           this.sound(event === "miss" && g.repeated ? "select" : event);
@@ -556,7 +629,9 @@ Maai.game = (() => {
       if (g.finished) {
         const i = g.index,
           d = this.data;
-        if (g.wave) {
+        if (g.trail) {
+          d.trail = Math.max(d.trail ?? 0, g.cranes);
+        } else if (g.wave) {
           const record = g.free ? "free" : "school";
           d[record] = Math.max(d[record] ?? 0, g.cranes);
         } else if (g.isUke) {
