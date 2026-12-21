@@ -72,3 +72,7 @@ La próxima revisión debe recoger las observaciones del instructor y ajustar es
 | ba57e34 | Generador de vídeo para revisión |
 
 Para continuar, recoger las correcciones del instructor sobre la versión publicada. Volver a generar `MAAI.html` y el vídeo de revisión al cambiar la coreografía.
+
+## Primera revisión del instructor
+
+El instructor confirmó el agarre de F037 para gyaku hanmi. La primera revisión conserva ese agarre e incorpora el atemi, el corte descendente y el relevo posterior de manos. Quedan por validar la dirección del codo y la orientación de la cadera durante el giro. Ai hanmi requiere otro agarre y sigue fuera del piloto.

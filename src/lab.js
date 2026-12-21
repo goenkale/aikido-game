@@ -67,7 +67,13 @@ Maai.lab = (() => {
     } else if (guide === 2) {
       const touch = contacts(frame);
       const controls = [
-        [wrist, touch.toriWrist, "Muñeca de tori", gold, -1],
+        [
+          wrist,
+          touch.toriWrist,
+          "Muñeca de tori",
+          gold,
+          touch.ukeElbow ? 1 : -1,
+        ],
         [arm.wrist, touch.ukeWrist, "Muñeca de uke", gold, 1],
         [arm.elbow, touch.ukeElbow, "Codo de uke", mint, -1],
       ];

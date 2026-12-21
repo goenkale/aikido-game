@@ -60,10 +60,10 @@ test("The grip changes hands without losing both contacts, then releases", () =>
     for (let f = 33; f <= 187; f++) {
       const { t, u } = pose(f, mirror);
       const target = u.arms[i];
-      if (f <= 50)
+      if (f <= 86)
         near(gap(add(t.arms[1 - i].wrist, [0, 4, 0]), target.palm), 0);
-      if (f >= 49) near(gap(t.arms[i].palm, target.wrist), Math.sqrt(29));
-      if (f >= 67) near(gap(t.arms[1 - i].palm, target.elbow), 11);
+      if (f >= 86) near(gap(t.arms[i].palm, target.wrist), Math.sqrt(29));
+      if (f >= 101) near(gap(t.arms[1 - i].palm, target.elbow), 11);
     }
     const { t, u } = pose(212, mirror);
     assert(gap(t.arms[i].palm, u.arms[i].wrist) > 25);
@@ -171,9 +171,19 @@ test("The contact guide distinguishes the two wrists and the elbow during handov
     assert.deepEqual(at(0), none);
     for (let i = entry.start; i < entry.end; i++)
       assert.deepEqual(at(i), { ...none, toriWrist: true });
-    assert.deepEqual(at(49), { ...none, toriWrist: true, ukeWrist: true });
-    assert.deepEqual(at(55), { ...none, ukeWrist: true });
-    for (let i = 67; i <= 187; i++)
+    const strike = pose(58, mirror),
+      cut = pose(75, mirror);
+    const free = mirror ? 1 : 0;
+    const distance = gap(strike.t.arms[free].palm, strike.u.head);
+    assert(distance > 15 && distance < 25);
+    assert(cut.u.head[0] < cut.u.hip[0] - 20);
+    assert(cut.t.arms[free].palm[1] < strike.t.arms[free].palm[1] - 30);
+    assert.deepEqual(at(58), { ...none, toriWrist: true });
+    assert.deepEqual(at(75), { ...none, toriWrist: true, ukeElbow: true });
+    assert.deepEqual(at(99), { ...none, ukeWrist: true, ukeElbow: true });
+    assert.deepEqual(at(86), { ...none, toriWrist: true, ukeWrist: true });
+    assert.deepEqual(at(92), { ...none, ukeWrist: true });
+    for (let i = 101; i <= 187; i++)
       assert.deepEqual(at(i), { ...none, ukeWrist: true, ukeElbow: true });
     assert.deepEqual(at(195), none);
     assert.deepEqual(at(last), none);

@@ -25,9 +25,14 @@ Maai.ikkyo = (() => {
   const phases = [
     [0, 0, "Kamae", "¿Cómo ves la guardia y la distancia inicial?"],
     [15, 37, "Katatedori", "¿Se cierra la mano sobre la muñeca adecuada?"],
-    [43, 58, "Irimi", "¿Coinciden el paso y el cambio de manos?"],
-    [65, 75, "Kuzushi", "¿Se aprecia el desequilibrio de uke?"],
-    [83, 99, "Ikkyo", "¿Cómo se relacionan el codo y el avance de tori?"],
+    [43, 58, "Irimi", "¿El atemi de la mano libre dirige la atención de uke?"],
+    [
+      65,
+      75,
+      "Kuzushi",
+      "¿El corte desequilibra hacia delante sin soltar el agarre?",
+    ],
+    [83, 99, "Ikkyo", "¿La cadera guía el giro al elevar y bajar el codo?"],
     [112, 134, "Descenso", "¿Cuándo reciben el peso la mano y las rodillas?"],
     [154, 173, "Osae", "¿Dónde quedan la muñeca, el codo y las rodillas?"],
     [195, 266, "Zanshin", "¿Hay espacio y atención al soltar y levantarse?"],
@@ -45,7 +50,9 @@ Maai.ikkyo = (() => {
     return {
       toriWrist: grip >= 0.5 && norm(sub(target.palm, hand.wrist)) <= 7,
       ukeWrist: hold >= 0.5 && norm(sub(t.arms[i].palm, target.wrist)) <= 7,
-      ukeElbow: control >= 0.1 && norm(sub(hand.palm, target.elbow)) <= 12.5,
+      ukeElbow:
+        (grip >= 0.5 && norm(sub(t.arms[i].palm, target.elbow)) <= 12.5) ||
+        (control >= 0.1 && norm(sub(hand.palm, target.elbow)) <= 12.5),
     };
   }
 
@@ -75,11 +82,11 @@ Maai.ikkyo = (() => {
     [16, -70, 87, 0, -24, 3, 0, 24, 3],
     [37, -69, 86, 0, -23, 4, 0, 23, 6],
     [45, -63, 83, 2, -14, 5, 0, 12, 10],
-    [57, -46, 79, 10, 5, 6, 0, -7, 4],
-    [68, -37, 85, 11, 6, 5, -2, -10, 0],
-    [75, -33, 87, 9, 2, 6, -3, -9, 0],
-    [86, -26, 83, 8, -21, 9, -2, -4, 12],
-    [98, -13, 80, -4, -43, 12, 1, 1, 22],
+    [57, -38, 74, 10, 4, 12, 0, -13, 1],
+    [66, -30, 80, 10, 5, 12, 0, -13, 13],
+    [77, -29, 76, 8, 3, 17, -2, -10, 30],
+    [86, -26, 77, 6, -6, 14, -2, -4, 24],
+    [96, -13, 82, -5, -21, 8, 0, 0, 5],
     [110, 5, 76, -31, -53, 19, 3, -2, 31],
     rest(120, -57, 72, -39, -57, 34, 3, 0, 40),
     rest(131, -57, 59, -23, -60, 45, 2, 0, 50),
@@ -106,11 +113,11 @@ Maai.ikkyo = (() => {
     [26, 71, 79, 0, 202, 5, -2, -22, 7],
     [34, 50, 82, 0, 203, 6, -2, -23, 8],
     [43, 51, 86, 0, 203, 5, 0, -23, 5],
-    [54, 51, 86, 0, 207, 4, 1, -25, 5],
-    [67, 54, 87, -1, 205, -1, 7, -23, 1],
-    [75, 57, 87, -2, 207, -5, 11, -21, -4],
-    [85, 57, 85, -6, 226, 9, 10, -16, 10],
-    [98, 64, 80, -19, 268, 33, 8, -14, 23],
+    [57, 48, 85, 0, 203, 5, 0, -19, 3],
+    [65, 50, 86, 0, 203, 2, 0, -20, 7],
+    [77, 45, 80, 0, 205, 24, 5, -18, 30],
+    [86, 47, 80, -4, 213, 23, 6, -16, 29],
+    [96, 58, 83, -17, 242, 7, 9, -17, 12],
     [110, 73, 71, -34, 290, 51, 5, 0, 38],
     [121, 79, 56, -48, 298, 65, 4, 0, 52],
     rest(134, 0, 33, -1, 300, 75, 3, 0, 68),
@@ -220,12 +227,12 @@ Maai.ikkyo = (() => {
   const contact = track([
     [33, -19, 107, 15],
     [41, -19, 107, 15],
-    [51, -11, 116, 11],
-    [63, -2, 140, 11],
-    [74, 1, 154, 7],
-    [83, 5, 144, -20],
-    [98, 2, 108, -60],
-    [110, 13, 87, -88],
+    [58, -5, 110, 15],
+    [66, -5, 108, 15],
+    [78, -8, 91, 13],
+    [86, -5, 94, 8],
+    [97, 21, 129, -14],
+    [112, 23, 86, -85],
     rest(123, -76, 57, 40),
     rest(136, -79, 29, 52),
     rest(156, -82, 6, 56),
@@ -236,10 +243,11 @@ Maai.ikkyo = (() => {
   const pole = track([
     [0, 0, -1, 0.3],
     [38, 0, -1, 0.3],
-    [54, 0, -0.6, 1],
-    [68, 0, 0.6, 1],
-    [80, 0, 1, 0.55],
-    [100, 0, 1, 0.15],
+    [58, 0, -0.55, 1],
+    [78, 0, -0.8, 0.6],
+    [86, 0, -0.6, 1],
+    [96, 0.15, 0.6, 1],
+    [103, 0.3, 1, 0.25],
     [116, 0, 1, 0.4],
     [148, 0, 0.12, 1],
     [200, 0, 0.12, 1],
@@ -261,11 +269,13 @@ Maai.ikkyo = (() => {
     [249, 32, -45, 1],
     [295, 32, -40, 0],
   ]);
-  const elbowCatch = track([
-    [50, 0, 0, 0],
-    [55, 4, 0, 7],
-    [59, 5, 2, 7],
-    [67, 0, 0, 0],
+  // The free hand draws attention to the face, then cuts at elbow level.
+  const atemi = track([
+    [40, -34, 94, -15],
+    [51, 2, 138, -7],
+    [58, 20, 154, -4],
+    [60, 20, 154, -4],
+    [66, 19, 136, 12],
   ]);
   // Offset of tori's palm on the outside of the sleeve. The palm
   // passes from below uke's upper arm to the top as the elbow turns.
@@ -308,9 +318,9 @@ Maai.ikkyo = (() => {
     // before rising. Release the anchor as the weight reaches the sole.
     plantKnee(t.legs[1], toriKnee, ramp(f, 204, 216) * (1 - ramp(f, 237, 245)));
     plantKnee(u.legs[1], ukeKnee, ramp(f, 230, 238) * (1 - ramp(f, 263, 272)));
-    const grip = ramp(f, 30, 35) * (1 - ramp(f, 49, 61));
-    const hold = ramp(f, 36, 49) * (1 - ramp(f, 187, 201));
-    const control = ramp(f, 51, 67) * (1 - ramp(f, 189, 204));
+    const grip = ramp(f, 30, 35) * (1 - ramp(f, 86, 95));
+    const hold = ramp(f, 80, 86) * (1 - ramp(f, 187, 201));
+    const control = ramp(f, 86, 101) * (1 - ramp(f, 189, 204));
     const engaged = ramp(f, 22, 33) * (1 - ramp(f, 219, 241));
     const uPalm = lerp(guard(u, 0, [45, -30, -15]), contact(f), engaged);
     const active = arm(u, 0, uPalm, pole(f), grip);
@@ -344,13 +354,19 @@ Maai.ikkyo = (() => {
     const bent = bend(t.shoulders[1], connect, out, 32, 27);
     const palm = add(connect, unit(sub(connect, bent)), 7);
     const lead = lerp(palm, guard(t, 1, [46, -30, -6]), ramp(f, 163, 193));
-    const guide = lerp(guard(t, 0, [31, -41, 2]), catchPoint, hold);
+    const strike = lerp(guard(t, 0, [31, -41, 2]), atemi(f), ramp(f, 37, 47));
+    const cut = lerp(strike, add(active.elbow, [-4, 10, -3]), ramp(f, 60, 70));
+    const guide = lerp(
+      lerp(cut, guard(t, 0, [31, -41, 2]), ramp(f, 150, 180)),
+      catchPoint,
+      hold,
+    );
     arm(t, 0, guide, add(mul(t.basis.right, -0.55), [0, -1, 0]), hold);
     arm(
       t,
       1,
-      add(lerp(lead, direct, control), elbowCatch(f)),
-      out,
+      lerp(lead, direct, control),
+      add(out, t.basis.right, 1.4 * ramp(f, 87, 98) * (1 - ramp(f, 104, 116))),
       0.5 * control,
     );
     return {

@@ -27,9 +27,16 @@ Maai.tatami = (() => {
           ? lerp(arm.wrist, arm.elbow, 0.5)
           : lerp(frame.t.hip, frame.u.hip, 0.5);
       if (zoom === 2) target[1] = 22;
+      // Keep the open hand and face visible during the atemi.
+      const focus =
+        zoom === 1
+          ? Maai.rig.ramp(frame.frame, 43, 56) *
+            (1 - Maai.rig.ramp(frame.frame, 61, 75))
+          : 0;
+      target[1] += focus * 23;
       midX = dot(target, r);
       midY = dot(target, v);
-      scale = zoom === 1 ? 2.45 : 1.55;
+      scale = zoom === 1 ? 2.45 - focus * 0.48 : 1.55;
     } else {
       poses ??= Array.from({ length: Math.floor(last / 6) + 1 }, (_, i) =>
         pose(6 * i),

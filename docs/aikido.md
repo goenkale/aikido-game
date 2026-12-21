@@ -62,9 +62,9 @@ Las páginas 30 y 31 explican el solapamiento de las fases y la continuidad de l
 | --- | --- |
 | F000 · Kamae | Distancia inicial, guardia y orientación de los pies, la pelvis y la mirada. |
 | F037 · Katatedori | Mano que agarra, muñeca que recibe y sentido del contacto. Comparar ambos lados. |
-| F058 · Irimi | Relación entre el primer paso y la transferencia de manos. Recorrer F043–F067 desde el perfil con el plano de manos. |
-| F075 · Kuzushi | Si el cuerpo de uke responde de forma creíble y se puede distinguir la pérdida de equilibrio. |
-| F099 · Ikkyo | Trayectoria del codo y la muñeca respecto a las caderas y al avance de tori. |
+| F058 · Irimi | Atemi de la mano libre hacia el rostro de uke, sin impacto. Revisar de perfil. |
+| F075 · Kuzushi | Corte descendente a la altura del codo y desequilibrio hacia delante sin soltar el agarre. |
+| F099 · Ikkyo | Relevo de manos desde F085, elevación del codo hacia la cara de uke y giro descendente guiado por la cadera. |
 | F134 · Descenso | Continuidad del contacto y sucesión de apoyos de uke y tori. |
 | F173 · Osae | Relación del brazo con el hombro, posición de las rodillas y espacio entre ambos cuerpos. Comparar la vista cenital y la oblicua. |
 | F266 · Zanshin | Momento de liberar el contacto, recuperación de la base, espacio y orientación final de ambos. |

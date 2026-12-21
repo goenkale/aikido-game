@@ -35,7 +35,8 @@ function take(pass, f) {
   if (pass === 0) return ["Oblicua", 203, 22, 0];
   if (pass === 2) return ["Lado opuesto", 203, 22, 0];
   if (f < 20) return ["Perfil", 0, 10, 0];
-  if (f < 83) return ["Manos", 0, 14, 1];
+  if (f < 65) return ["Manos", 0, 14, 1];
+  if (f < 91) return ["Corte", 330, 52, 1];
   if (f < 112) return ["Brazo", 210, 60, 1];
   if (f < 154) return ["Descenso", 203, 22, 0];
   if (f < 225) return ["Cenital", 28, 90, 0];
