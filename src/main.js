@@ -1,0 +1,164 @@
+"use strict";
+(() => {
+  const canvas = document.getElementById("bay");
+  const status = document.getElementById("status");
+  const p = Maai.pixel.pens(canvas.getContext("2d", { alpha: false }));
+  const sounds = Maai.instrument();
+  let storage;
+  try {
+    storage = window.localStorage;
+  } catch {}
+  const app = new Maai.game.Game(storage, sounds.play);
+  const stage = canvas.parentElement;
+  app.fullscreen = !!(document.fullscreenEnabled && stage.requestFullscreen);
+  const map = {
+    ArrowLeft: "left",
+    KeyA: "left",
+    ArrowRight: "right",
+    KeyD: "right",
+    Space: "action",
+  };
+  let regions = [],
+    then,
+    announce = "",
+    lastScreen;
+  function redraw() {
+    regions = Maai.paint.draw(p, app);
+    const level = app.level;
+    let label =
+      app.screen === "play"
+        ? level.error
+          ? Maai.tide.messages[level.error].join(". ")
+          : Maai.paint.prompt(level, app.holding)
+        : app.items[app.selected]?.[1];
+    if (app.screen === "book")
+      label = Maai.game.pages[app.page].body.join(" ") + " " + label;
+    if (label !== announce) {
+      status.textContent = label;
+      announce = label;
+    }
+    if (lastScreen !== app.screen) {
+      canvas.style.cursor = "default";
+      lastScreen = app.screen;
+    }
+  }
+  function frame(now) {
+    const dt = then === undefined ? 0 : Math.min(0.1, (now - then) / 1000);
+    then = now;
+    app.tick(dt);
+    if (!document.hidden) sounds.music(app.data, app.screen === "play");
+    redraw();
+    requestAnimationFrame(frame);
+  }
+  function full() {
+    if (!app.fullscreen) return;
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    else stage.requestFullscreen().catch(() => {});
+  }
+  function activate(id) {
+    sounds.start(app.data.sound || id === "sound");
+    if (id === "full") full();
+    else app.activate(id);
+    redraw();
+  }
+  window.addEventListener("keydown", (event) => {
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    const code = event.code;
+    if (
+      !map[code] &&
+      ![
+        "ArrowUp",
+        "ArrowDown",
+        "KeyW",
+        "KeyS",
+        "KeyM",
+        "KeyP",
+        "Enter",
+        "NumpadEnter",
+        "Escape",
+        "KeyF",
+      ].includes(code)
+    )
+      return;
+    event.preventDefault();
+    if (event.repeat) return;
+    sounds.start(app.data.sound || code === "KeyM");
+    if (code === "KeyM") return activate("sound");
+    if (code === "KeyF") return full();
+    if (code === "Escape") return activate("back");
+    if (code === "KeyP" && ["play", "paused"].includes(app.screen))
+      return activate(app.screen === "play" ? "pause" : "resume");
+    if (app.screen === "play") {
+      if (map[code]) app.down(code, map[code]);
+      return;
+    }
+    const side = map[code];
+    if (app.screen === "book" && (side === "left" || side === "right"))
+      return activate(side === "left" ? "prev" : "next");
+    if (["ArrowUp", "KeyW", "ArrowLeft", "KeyA"].includes(code)) app.choose(-1);
+    else if (["ArrowDown", "KeyS", "ArrowRight", "KeyD"].includes(code))
+      app.choose(1);
+    else if (["Enter", "NumpadEnter", "Space"].includes(code))
+      activate(app.items[app.selected]?.[0]);
+    redraw();
+  });
+  window.addEventListener("keyup", (event) => app.up(event.code));
+  function region(event) {
+    const rect = canvas.getBoundingClientRect();
+    const x = ((event.clientX - rect.left) * 512) / rect.width,
+      y = ((event.clientY - rect.top) * 288) / rect.height;
+    return regions.find(
+      (b) => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h,
+    )?.id;
+  }
+  canvas.addEventListener("pointermove", (event) => {
+    if (event.pointerType === "touch") return;
+    const id = region(event);
+    canvas.style.cursor = id ? "pointer" : "default";
+    app.hover = id;
+    const index = app.items.findIndex((r) => r[0] === id);
+    if (index >= 0 && app.selected !== index) {
+      app.selected = index;
+      app.sound("move");
+    }
+  });
+  canvas.addEventListener("pointerleave", () => {
+    app.hover = "";
+  });
+  canvas.addEventListener("contextmenu", (event) => event.preventDefault());
+  canvas.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    canvas.focus({ preventScroll: true });
+    const id = region(event);
+    if (!id) return;
+    if (app.screen === "play" && ["left", "right", "action"].includes(id)) {
+      canvas.setPointerCapture(event.pointerId);
+      sounds.start(app.data.sound);
+      app.down("p" + event.pointerId, id);
+    } else {
+      const index = app.items.findIndex((r) => r[0] === id);
+      if (index >= 0) app.selected = index;
+      activate(id);
+    }
+  });
+  canvas.addEventListener("pointerup", (event) =>
+    app.up("p" + event.pointerId),
+  );
+  function cancel(event) {
+    if (app.controls.has("p" + event.pointerId)) app.pause();
+  }
+  canvas.addEventListener("pointercancel", cancel);
+  canvas.addEventListener("lostpointercapture", cancel);
+  function blur() {
+    app.pause();
+    then = undefined;
+    redraw();
+  }
+  window.addEventListener("blur", blur);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) blur();
+  });
+  redraw();
+  requestAnimationFrame(frame);
+})();

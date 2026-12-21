@@ -1,0 +1,165 @@
+/* Optional integration test. Install @napi-rs/canvas separately and run node tests/canvas.cjs. */
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const vm = require("node:vm");
+const { createCanvas } = require("@napi-rs/canvas");
+const events = {},
+  store = new Map(),
+  status = {};
+const on = (name, cb) => (events[name] = cb);
+let frame,
+  time = 0;
+const canvas = Object.assign(createCanvas(512, 288), {
+  style: {},
+  parentElement: {},
+  focus() {},
+  setPointerCapture() {},
+  getBoundingClientRect: () => ({
+    left: 34,
+    top: 72,
+    width: 1024,
+    height: 576,
+  }),
+  addEventListener: on,
+});
+const runtime = vm.createContext({
+  window: {
+    addEventListener: on,
+    localStorage: {
+      getItem: (k) => store.get(k),
+      setItem: (k, v) => store.set(k, v),
+    },
+  },
+  document: {
+    getElementById: (id) => (id === "bay" ? canvas : status),
+    createElement: (type) => {
+      assert.equal(type, "canvas");
+      return createCanvas(1, 1);
+    },
+    addEventListener: on,
+  },
+  requestAnimationFrame: (cb) => (frame = cb),
+});
+const source = fs.readFileSync("index.html", "utf8");
+for (const [, file] of source.matchAll(/<script src="([^"]+)"/g))
+  vm.runInContext(fs.readFileSync(file, "utf8"), runtime, { filename: file });
+const tick = (n = 1, delta = 50) => {
+  for (let i = 0; i < n; i++) frame((time += delta));
+};
+const down = (code) => events.keydown({ code, preventDefault() {} });
+const up = (code) => events.keyup({ code });
+const key = (code) => {
+  down(code);
+  up(code);
+  tick();
+};
+const touch = (x, y) =>
+  events.pointerdown({
+    button: 0,
+    clientX: x * 2 + 34,
+    clientY: y * 2 + 72,
+    pointerId: 1,
+    preventDefault() {},
+  });
+const lift = () => events.pointerup({ pointerId: 1 });
+const label = (pattern) => assert.match(status.textContent, pattern);
+const until = (pattern, n = 100) => {
+  for (let i = 0; i < n && !pattern.test(status.textContent); i++) tick();
+  label(pattern);
+};
+function shot(name) {
+  if (process.env.MAAI_FRAMES)
+    fs.writeFileSync(
+      process.env.MAAI_FRAMES + "/" + name + ".png",
+      canvas.toBuffer("image/png"),
+    );
+}
+tick();
+label(/Comenzar/);
+shot("home");
+touch(117, 198);
+lift();
+label(/chaqueta/);
+key("ArrowRight");
+label(/coincidir/);
+key("Escape");
+key("ArrowDown");
+key("Enter");
+label(/Sonido/);
+shot("options");
+key("Escape");
+key("ArrowUp");
+key("ArrowUp");
+key("Enter");
+label(/orilla/);
+shot("chapters");
+key("Enter");
+label(/blanco/);
+shot("start");
+key("Space");
+label(/lejos/);
+shot("early");
+key("Space");
+until(/Mantén Espacio/);
+tick(8);
+shot("entry");
+touch(390, 267);
+tick(10);
+shot("turn");
+events.blur();
+label(/Seguir/);
+lift();
+key("Enter");
+label(/Vuelve/);
+touch(390, 267);
+until(/Suelta/);
+tick(4);
+shot("align");
+lift();
+tick(5);
+label(/grulla/);
+shot("lit");
+until(/Camina/);
+touch(57, 266);
+tick(15);
+lift();
+until(/Mantén Espacio/);
+tick(8);
+down("Space");
+until(/Suelta/);
+tick(4);
+up("Space");
+tick();
+label(/grulla/);
+until(/Camina/);
+down("ArrowRight");
+tick(7);
+up("ArrowRight");
+until(/Mantén Espacio/);
+down("Space");
+until(/Suelta/);
+tick(3);
+up("Space");
+tick();
+label(/grulla|encendido/);
+until(/Camina/);
+down("ArrowLeft");
+tick(18);
+up("ArrowLeft");
+until(/Mantén Espacio/);
+down("Space");
+until(/Suelta/);
+tick(3);
+up("Space");
+tick();
+until(/Siguiente capítulo/);
+shot("result");
+assert(store.size);
+key("Enter");
+label(/Camina/);
+shot("wind");
+const pixels = canvas.getContext("2d").getImageData(0, 0, 512, 288).data;
+assert(new Set(new Uint32Array(pixels.buffer)).size > 500);
+console.log(
+  "Canvas, menu, keyboard, touch, pause, recovery and first chapter OK",
+);

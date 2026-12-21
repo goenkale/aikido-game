@@ -1,2 +1,30 @@
-# aikido-game
-AI-driven Aikido educational pixel art videogame
+# MAAI · Entre mareas
+
+Un pequeño juego de Aikido en pixel art. Dos practicantes encienden los faroles de una bahía al coordinar la entrada y el giro. Tres capítulos, de la puesta de sol a la noche.
+
+## Jugar
+
+Abre **[index.html](index.html)** en un navegador de escritorio desde una copia completa del repositorio. Si usas la descarga ZIP de GitHub, descomprímela antes. No hace falta instalar nada ni conectarse a internet. En móvil se recomienda la orientación horizontal.
+
+1. Elige **Comenzar**. Llevas la chaqueta blanca y el lazo rojo.
+2. Pisa el aro de luz. Cuando tu pareja esté cerca, mantén pulsado **Espacio**.
+3. Sigue su giro y suelta cuando ambos miréis al mismo lado. Al cambiar de extremo del muelle, vuelve a buscar la luz.
+
+Un encuentro enciende un farol. La precisión de los pies, la entrada y el final puede darte además una grulla. Los dos primeros encuentros esperan tu decisión. Si te atascas, la ayuda vuelve después de dos errores. Puedes desactivarla o bajar el ritmo en Ajustes.
+
+| Acción | Teclado | Ratón o pantalla táctil |
+| --- | --- | --- |
+| Elegir y confirmar | Flechas e Intro | Pulsa la opción |
+| Caminar | ← y → o A y D | Mantén una flecha |
+| Entrar y terminar | Mantén y suelta Espacio | Mantén y suelta Entrar |
+| Pausa o volver | Esc, P para pausa | Pulsa el icono de pausa o Volver |
+| Sonido | M | Pulsa el altavoz |
+| Pantalla completa si está disponible | F | Icono en la portada |
+
+Se guardan capítulos completados, mejores marcas y ajustes en el navegador cuando permite almacenamiento local. El sonido empieza al interactuar. El ejercicio es ficticio y no sustituye la práctica supervisada.
+
+## Desarrollo
+
+Lee [AGENTS.md](AGENTS.md), el [estado](docs/estado.md), la [visión](docs/vision.md), las [fuentes de Aikido](docs/aikido.md) y la [dirección artística](docs/arte.md).
+
+Con Node 24, ejecuta `node --test --test-isolation=none tests/*.test.cjs`. La prueba de integración opcional `node tests/canvas.cjs` necesita `@napi-rs/canvas` en la ruta de módulos. No es una dependencia del juego.

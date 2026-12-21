@@ -1,0 +1,318 @@
+"use strict";
+Maai.game = (() => {
+  const { Tide, chapters } = Maai.tide;
+  const SAVE = "maai.sea.1";
+  const pages = [
+    {
+      head: "Ma-ai",
+      sub: "La distancia cambia",
+      body: [
+        "Llevas la chaqueta blanca y el lazo rojo.",
+        "Camina hasta el aro de luz y mira a tu pareja.",
+        "Acércate y el encuentro llegará antes.",
+        "Retrocede y tendrás algo más de tiempo.",
+      ],
+      tip: "Usa ← y → o las teclas A y D para caminar.",
+    },
+    {
+      head: "Irimi",
+      sub: "Tomar la iniciativa",
+      body: [
+        "Entra hacia el lugar donde vais a coincidir.",
+        "Si aún estás lejos, las manos no se encuentran.",
+        "Si esperas de más, falta sitio para girar.",
+        "Hay varias formas de entrar en Aikido.",
+      ],
+      tip: "Cerca de tu pareja, mantén pulsado Espacio.",
+    },
+    {
+      head: "Tenkan",
+      sub: "Girar con la pareja",
+      body: [
+        "Mientras mantienes la entrada, observa el giro.",
+        "Suelta cuando ambos miréis al mismo lado.",
+        "Si tu pareja acelera, el giro será más breve.",
+        "El juego representa una variante del pivote.",
+      ],
+      tip: "Mira los hombros y la dirección de las manos.",
+    },
+    {
+      head: "Zanshin",
+      sub: "Seguir presente",
+      body: [
+        "Un farol se enciende por cada encuentro.",
+        "Al separaros, prepara el siguiente desde el",
+        "otro extremo del muelle. Tu pareja puede",
+        "cambiar de ritmo o detenerse un instante.",
+      ],
+      tip: "Una grulla premia un encuentro muy preciso.",
+    },
+    {
+      head: "Uke y tori",
+      sub: "La práctica compartida",
+      body: [
+        "Uke inicia el acercamiento. Tú respondes como",
+        "tori. En el dojo se intercambian estos papeles.",
+        "Aquí cambiáis de lado y conserváis el papel.",
+        "Las luces y las grullas son reglas del juego.",
+      ],
+      tip: "El juego no sustituye la práctica supervisada.",
+    },
+  ];
+  function progress() {
+    return {
+      cleared: 0,
+      cranes: [0, 0, 0],
+      chains: [0, 0, 0],
+      sound: true,
+      guide: true,
+      slow: false,
+      calm: false,
+    };
+  }
+  function load(storage) {
+    let data = progress();
+    try {
+      const raw = JSON.parse(storage.getItem(SAVE));
+      if (!raw) return data;
+      for (let k of ["sound", "guide", "slow", "calm"])
+        if (typeof raw[k] === "boolean") data[k] = raw[k];
+      if (
+        Number.isInteger(raw.cleared) &&
+        raw.cleared >= 0 &&
+        raw.cleared <= chapters.length
+      )
+        data.cleared = raw.cleared;
+      for (let k of ["cranes", "chains"])
+        for (let i = 0; i < chapters.length; i++) {
+          let v = raw[k]?.[i];
+          if (Number.isInteger(v) && v >= 0 && v <= chapters[i].steps.length)
+            data[k][i] = v;
+        }
+    } catch {}
+    return data;
+  }
+  class Game {
+    constructor(storage, audio = () => {}) {
+      this.storage = storage;
+      this.play = audio;
+      this.data = load(storage);
+      this.screen = "home";
+      this.previous = "home";
+      this.selected = 0;
+      this.clock = 0;
+      this.wind = 0;
+      this.level = null;
+      this.page = 0;
+      this.controls = new Map();
+      this.hover = "";
+      this.writable = !!storage;
+    }
+    save() {
+      try {
+        this.storage.setItem(SAVE, JSON.stringify(this.data));
+        this.writable = true;
+      } catch {
+        this.writable = false;
+      }
+    }
+    sound(event) {
+      if (this.data.sound) this.play(event, this.level?.done || 0);
+    }
+    get items() {
+      const d = this.data;
+      switch (this.screen) {
+        case "home":
+          return [
+            [
+              "start",
+              d.cleared === 0
+                ? "Comenzar"
+                : d.cleared === chapters.length
+                  ? "Jugar de nuevo"
+                  : "Continuar",
+              "play",
+            ],
+            ["chapters", "Capítulos", "gate"],
+            ["book", "Cuaderno", "book"],
+            ["options", "Ajustes", "gear"],
+          ];
+        case "chapters":
+          return [
+            ...chapters.map((c, i) => [
+              "chapter" + i,
+              c.name,
+              i > d.cleared ? "lock" : "play",
+              i > d.cleared,
+            ]),
+            ["back", "Volver", "back"],
+          ];
+        case "paused":
+          return [
+            ["resume", "Seguir", "play"],
+            ["retry", "Reiniciar capítulo"],
+            ["book", "Cuaderno", "book"],
+            ["options", "Ajustes", "gear"],
+            ["home", "Portada", "back"],
+          ];
+        case "options":
+          return [
+            ["sound", "Sonido", d.sound ? "Sí" : "No"],
+            ["guide", "Ayuda visual", d.guide ? "Sí" : "No"],
+            ["slow", "Ritmo", d.slow ? "Lento" : "Normal"],
+            ["calm", "Movimiento", d.calm ? "Reducido" : "Normal"],
+            ["back", "Volver", "back"],
+          ];
+        case "book":
+          return [
+            ["prev", "Anterior", "left"],
+            ["next", "Siguiente", "right"],
+            ["back", "Volver", "back"],
+          ];
+        case "result":
+          return [
+            [
+              this.level.index < chapters.length - 1 ? "continue" : "home",
+              this.level.index < chapters.length - 1
+                ? "Siguiente capítulo"
+                : "Portada",
+              "play",
+            ],
+            ["retry", "Repetir"],
+            ["chapters", "Capítulos", "gate"],
+          ];
+        default:
+          return [];
+      }
+    }
+    go(screen, selected = 0) {
+      this.controls.clear();
+      this.hover = "";
+      this.screen = screen;
+      this.selected = selected;
+    }
+    start(index) {
+      if (index < 0 || index >= chapters.length || index > this.data.cleared)
+        return;
+      this.level = new Tide(index, this.data);
+      this.go("play");
+      this.sound("bell");
+    }
+    choose(step) {
+      const rows = this.items;
+      if (!rows.length) return;
+      do {
+        this.selected = (this.selected + step + rows.length) % rows.length;
+      } while (rows[this.selected][3]);
+      this.sound("move");
+    }
+    get axis() {
+      const keys = [...this.controls.values()];
+      return Number(keys.includes("right")) - Number(keys.includes("left"));
+    }
+    get holding() {
+      return [...this.controls.values()].includes("action");
+    }
+    down(key, id) {
+      if (this.screen !== "play" || this.controls.has(key)) return;
+      const held = this.holding;
+      this.controls.set(key, id);
+      if (id === "action" && !held) this.level.press();
+    }
+    up(key) {
+      const action = this.controls.get(key) === "action";
+      this.controls.delete(key);
+      if (this.screen === "play" && action && !this.holding)
+        this.level.release();
+    }
+    pause() {
+      if (this.screen === "play") {
+        this.go("paused");
+        this.sound("move");
+      }
+    }
+    activate(id) {
+      const d = this.data,
+        g = this.level;
+      if (!id) return;
+      if (id === "pause") return this.pause();
+      if (id === "back") {
+        if (this.screen === "play") return this.pause();
+        if (this.screen === "paused") return this.activate("resume");
+        if (this.screen === "home") return;
+        if (["book", "options"].includes(this.screen))
+          this.go(this.previous, this.lastSelection);
+        else this.go("home");
+      } else if (["slow", "calm", "sound", "guide"].includes(id)) {
+        d[id] = !d[id];
+        this.save();
+        if (g) {
+          g.slow = d.slow;
+          g.guide = d.guide;
+          if (!g.guide) g.waitForFeet = false;
+        }
+        if (id === "sound") this.play(d.sound ? "unmute" : "mute");
+      } else if (id === "start") return this.start(d.cleared % chapters.length);
+      else if (id === "chapters")
+        this.go("chapters", Math.min(d.cleared, chapters.length - 1));
+      else if (id.startsWith("chapter")) return this.start(Number(id.slice(7)));
+      else if (id === "home") {
+        this.level = null;
+        this.go("home");
+      } else if (id === "retry") return this.start(g.index);
+      else if (id === "continue") return this.start(g.index + 1);
+      else if (id === "resume") {
+        // A paused held entry waits for a new press, never a phantom release.
+        this.go("play");
+      } else if (id === "book" || id === "options") {
+        this.previous = this.screen;
+        this.lastSelection = this.selected;
+        this.page = 0;
+        this.go(id, id === "book" ? 1 : 0);
+      } else if (id === "prev" || id === "next")
+        this.page =
+          (this.page + (id === "prev" ? -1 : 1) + pages.length) % pages.length;
+      this.sound("select");
+    }
+    tick(dt) {
+      this.clock += dt;
+      if (
+        this.screen !== "paused" &&
+        !(
+          this.previous === "paused" &&
+          ["options", "book"].includes(this.screen)
+        )
+      )
+        this.wind += dt * (this.data.calm ? 0.1 : 1);
+      if (this.screen !== "play") return;
+      const g = this.level;
+      if (g.phase === "turn" && !this.holding) return;
+      const ready = g.ready,
+        aligned = g.aligned;
+      while (dt > 0) {
+        const step = Math.min(1 / 120, dt);
+        g.tick(step, this.axis);
+        dt -= step;
+      }
+      if (g.brighter) {
+        if (!ready && g.ready && g.phase === "approach") this.sound("near");
+        if (!aligned && g.aligned && g.phase === "turn") this.sound("align");
+      }
+      for (const event of g.events.splice(0)) {
+        if (event === "lit") this.sound(g.perfect ? "crane" : "lit");
+        if (event === "turn" || event === "miss") this.sound(event);
+      }
+      if (g.finished) {
+        const i = g.index,
+          d = this.data;
+        d.cleared = Math.max(d.cleared, i + 1);
+        d.cranes[i] = Math.max(d.cranes[i], g.cranes);
+        d.chains[i] = Math.max(d.chains[i], g.longest);
+        this.save();
+        this.go("result");
+        this.sound("final");
+      }
+    }
+  }
+  return { Game, pages, SAVE };
+})();

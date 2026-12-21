@@ -1,0 +1,376 @@
+"use strict";
+Maai.paint = (() => {
+  const {
+    ivory,
+    gold,
+    ink,
+    soft,
+    red,
+    text,
+    width,
+    diamond,
+    icon,
+    title,
+    brush,
+  } = Maai.ui;
+  const { chapters, clamp, messages } = Maai.tide;
+  const { pages } = Maai.game;
+  const { sin, cos, PI, round, max, abs } = Math;
+  const mint = "#98f3cb";
+  function prompt(g, held) {
+    const on = g.brighter;
+    if (g.phase === "turn") {
+      if (!held) return "Vuelve a mantener Espacio para seguir.";
+      if (g.aligned && on) return "¡Suelta!  Ya miráis al mismo lado.";
+      return on ? "Mantén y acompaña el giro." : "Suelta al completar el giro.";
+    }
+    if (g.phase === "approach") {
+      if (!g.placed)
+        return g.player > g.pool
+          ? "←  Camina hasta el aro de luz."
+          : "Camina hasta el aro de luz.  →";
+      if (on && g.ready) return "Mantén Espacio para entrar.";
+      if (g.assisted && g.done === 0 && g.index === 0)
+        return "Vas de blanco. Espera a que se acerque.";
+      if (!g.speed) return "Ha frenado. Observa sus pies.";
+      if (g.index === 0 && g.done === 2)
+        return "Ahora sin pausa. Entra cuando se acerque.";
+      return on ? "Deja que se acerque." : "Elige el momento de entrar.";
+    }
+    if (g.phase === "lit")
+      return g.perfect ? "¡Una grulla de luz!" : "Farol encendido";
+    if (g.phase === "return") return "Cambio de lado";
+    return "";
+  }
+  function draw(p, app) {
+    const { box, poly, grad, line, glow, ctx, oval, sparkle } = p;
+    const {
+      screen,
+      level: g,
+      data,
+      clock: t,
+      wind,
+      items,
+      selected,
+      hover,
+    } = app;
+    const buttons = [];
+    const hit = (id, x, y, w, h) => buttons.push({ id, x, y, w, h });
+    function tile(id, img, x, y, selected = false, r = 12) {
+      const active = selected || id === hover;
+      box(
+        x - r + 1,
+        y - r,
+        r * 2 - 2,
+        r * 2 + 1,
+        active ? "#ad3629" : "#140f24d9",
+      );
+      box(x - r, y - r + 2, r * 2, r * 2 - 3, active ? "#be3626" : "#19142af0");
+      box(x - r + 2, y + r - 1, r * 2 - 4, 1, active ? gold : "#a6735a");
+      icon(p, img, x, y, active ? ivory : gold);
+      hit(id, x - r, y - r, 2 * r, 2 * r + 1);
+    }
+    function music(x, y) {
+      tile("sound", data.sound ? "sound" : "mute", x, y);
+    }
+    function keys(x, y, key, label) {
+      let w = width(key) + 10;
+      box(x, y, w, 14, "#110f20d9");
+      for (let i of [0, 13]) box(x + 1, y + i, w - 2, 1, "#ae8269");
+      for (let i of [0, w - 1]) box(x + i, y + 1, 1, 12, "#ae8269");
+      text(p, key, x + w / 2, y + 4, gold, "center");
+      text(p, label, x + w + 6, y + 4, soft);
+    }
+    function row(index, x, y, w, h = 24) {
+      let [id, label, mark, locked] = items[index],
+        active = index === selected;
+      if (!locked) hit(id, x - 2, y, w + 4, h);
+      if (active) brush(p, x, y, w, h);
+      const cy = y + h / 2;
+      if (mark) icon(p, mark, x + 15, cy, locked ? "#85687a" : gold);
+      else diamond(p, x + 15, cy, active ? gold : "#866064", 2);
+      const color = locked ? "#a18992" : ivory;
+      const caption = label.toUpperCase();
+      const spacing = width(caption, 2, 1) > w - 43 ? 1 : 2;
+      text(p, caption, x + 29, cy - 3, color, "left", spacing, 1);
+      if (active) icon(p, "right", x + w - 13 + sin(t * 4), cy, ivory);
+    }
+    function panel(head, sub, top = 30, bottom = 258, w = 314) {
+      const x = 256 - w / 2,
+        h = bottom - top;
+      box(0, 0, 512, 288, "#120d237e");
+      box(x - 3, top + 2, w + 6, h, "#100c20d5");
+      box(x, top, w, h, "#181327f5");
+      for (let d of [0, 1]) {
+        let y = d ? bottom : top;
+        box(x, y, w, 1, "#a5654c");
+        box(x + 9, y + 3 * (d ? -1 : 1), w - 18, 1, "#593343");
+        for (let r of [x, x + w]) diamond(p, r, y, gold, 3);
+      }
+      text(p, head.toUpperCase(), 256, top + 19, ivory, "center", 1, 0, 2);
+      if (sub) text(p, sub, 256, top + 43, gold, "center", 1);
+    }
+    const inGame =
+      g &&
+      (["play", "paused", "result"].includes(screen) ||
+        (["book", "options"].includes(screen) && app.previous === "paused"));
+    Maai.bay.draw(
+      p,
+      inGame ? g.light : 0,
+      wind,
+      inGame
+        ? g.done +
+            chapters.slice(0, g.index).reduce((a, c) => a + c.steps.length, 0)
+        : data.cleared * 4,
+    );
+    if (screen === "play") {
+      grad(0, 0, 512, 58, ["#100d23ef", "#1a13289a", "#21132800"]);
+      grad(0, 236, 512, 52, ["#10102300", "#121123eb", "#100d20"]);
+      if (["approach", "miss"].includes(g.phase) || g.phase === "turn") {
+        const x = g.pool,
+          r = g.chapter.radius + 4;
+        const c = g.placed
+          ? g.ready && g.brighter
+            ? mint
+            : "#fff4ad"
+          : "#ffd072";
+        glow(x, 220, r * 1.65, "#ffc450", 0.36);
+        oval(x, 224, r + 4, 7, "#ffb94535");
+        for (let i = 0; i < 60; i++) {
+          let a = (PI * i) / 30;
+          box(x + r * cos(a), 224 + sin(a) * 6, 3, 1, c);
+        }
+        for (let k = 0; k < 8; k++) {
+          let v = (k / 8 + wind * 0.55) % 1;
+          box(x + sin(k * 7.7) * r, 220 - v * 15, 1, 2, c);
+        }
+        diamond(p, x, 236, c, 3);
+        if (g.phase === "approach" && !g.placed) {
+          const d = g.player < x ? 1 : -1;
+          const x1 = g.player + d * 27;
+          for (let j = 0; j < 3; j++) {
+            const a = x1 + j * d * 8 + d * sin(t * 6) * 2;
+            if ((x - a) * d > 7)
+              icon(p, d > 0 ? "right" : "left", a, 223, gold);
+          }
+        }
+      }
+      if (g.phase === "turn" || g.phase === "lit") {
+        const c = g.entry + g.dir * 16;
+        const a = g.phase === "lit" ? 1 : g.turn;
+        const fade = ctx.globalAlpha;
+        ctx.globalAlpha = g.phase === "lit" ? max(0, 1 - g.age * 2) : 0.93;
+        for (let i = 0; i < 58; i++) {
+          const angle = 2 * PI * (a - 0.55 + i * 0.01);
+          box(
+            c + g.dir * cos(angle) * 54,
+            223 + sin(angle) * 10,
+            i < 22 ? 1 : 3,
+            i < 39 ? 1 : 2,
+            i < 28 ? "#ff8b38" : i < 44 ? gold : ivory,
+          );
+        }
+        ctx.globalAlpha = fade;
+      }
+    }
+    Maai.actors.draw(p, inGame ? g : null, wind);
+    Maai.bay.leaves(p, wind);
+    if (screen === "home") {
+      grad(
+        0,
+        0,
+        295,
+        288,
+        ["#100d22ec", "#150e26da", "#190e27ab", "#180e2500"],
+        true,
+      );
+      title(p, 27, 42);
+      for (let i = 0; i < items.length; i++) row(i, 46, 133 + 27 * i, 151);
+      keys(35, 257, "↑ ↓", "Elegir");
+      keys(114, 257, "Enter", "Confirmar");
+      music(app.fullscreen ? 463 : 492, 20);
+      if (app.fullscreen) tile("full", "full", 492, 20);
+    } else if (screen === "play") {
+      text(p, "0" + (g.index + 1), 16, 16, gold, "left", 1, 1);
+      diamond(p, 39, 19, gold, 2);
+      text(p, g.chapter.name.toUpperCase(), 49, 16, ivory, "left", 1, 1);
+      for (let i = 0; i < g.total; i++) {
+        let x = 256 + (i - (g.total - 1) * 0.5) * 17;
+        if (i < g.done) Maai.bay.lantern(p, x, 19, 0.57);
+        else {
+          box(x - 3, 12, 7, 14, "#e1ab76");
+          oval(x, 19, 5, 6, "#dfa275");
+          oval(x, 19, 4, 5, "#352136");
+          if (i === g.done) box(x, 18, 1, 3, gold);
+        }
+      }
+      icon(p, "crane", 399, 19, ivory);
+      text(p, "× " + g.cranes, 414, 16, ivory);
+      music(462, 19);
+      tile("pause", "pause", 492, 19);
+      if (g.phase === "approach") {
+        let x = g.player;
+        poly(ink, x - 6, 130, x + 6, 130, x, 138);
+        poly("#ff5133", x - 4, 131, x + 4, 131, x, 136);
+        if (g.done === 0 && g.index === 0 && g.guide) {
+          box(x - 12, 115, 24, 13, ink);
+          text(p, "TÚ", x, 118, ivory, "center", 1, 1);
+        }
+        if (g.ready && g.brighter) {
+          const hx = (g.player + g.uke) * 0.5;
+          glow(hx, 170, 22, "#ffbe3f", 0.78);
+          sparkle(hx, 170, "#fffada", 6);
+        }
+      }
+      if (g.phase === "lit") {
+        let x = g.entry + g.age * 10 * g.dir,
+          y = 158 - g.age * 53;
+        glow(x, y, 30, "#ffbc50", 0.65);
+        if (g.perfect) icon(p, "crane", x, y, ivory);
+        else Maai.bay.lantern(p, x, y, 0.75);
+        for (let i = 0; i < 20; i++)
+          sparkle(x + sin(i * 2.7) * g.age * 41, y + ((i * 7) % 39), gold, 1);
+      }
+      let message = prompt(g, app.holding);
+      if (g.phase === "miss") {
+        const [title, tip] = messages[g.error];
+        const w = width(tip) + 30;
+        box(256 - w / 2, 47, w, 44, "#191226f5");
+        box(256 - w / 2, 47, w, 1, red);
+        text(p, title.toUpperCase(), 256, 56, "#ffab72", "center", 2, 1);
+        text(p, tip, 256, 74, ivory, "center");
+      } else if (message) {
+        const w = width(message) + 34;
+        box(256 - w / 2, 48, w, 24, "#171225ed");
+        diamond(p, 256 - w / 2 + 8, 60, gold, 2);
+        diamond(p, 256 + w / 2 - 8, 60, gold, 2);
+        text(p, message, 256, 57, g.phase === "lit" ? gold : ivory, "center");
+      }
+      const inactive = g.phase === "lit" || g.phase === "return";
+      if (inactive) ctx.globalAlpha = 0.54;
+      tile("left", "left", 61, 266, app.axis === -1, 16);
+      tile("right", "right", 101, 266, app.axis === 1, 16);
+      text(p, "Caminar", 128, 263, soft);
+      const emphasis =
+        g.phase === "miss" || g.phase === "turn" || (g.ready && g.brighter);
+      const action =
+        g.phase === "miss"
+          ? "REINTENTAR"
+          : g.phase === "turn"
+            ? !app.holding
+              ? "SEGUIR"
+              : g.aligned && g.brighter
+                ? "SOLTAR"
+                : "MANTÉN"
+            : "ENTRAR";
+      brush(p, 292, 252, 174, 28, emphasis || hover === "action");
+      keys(302, 259, "Espacio", "");
+      text(p, action, 407, 263, ivory, "center", 1, 1);
+      hit("action", 284, 247, 194, 41);
+      ctx.globalAlpha = 1;
+    } else if (screen === "chapters") {
+      panel("Capítulos", "Faroles encendidos en la bahía", 22, 267);
+      for (let i = 0; i < chapters.length; i++) {
+        const y = 86 + i * 40;
+        row(i, 128, y, 191, 26);
+        const c = chapters[i];
+        let unlocked = i <= data.cleared;
+        if (unlocked) {
+          icon(p, "crane", 350, y + 13, ivory);
+          text(p, data.cranes[i] + "/" + c.steps.length, 369, y + 10, gold);
+        }
+      }
+      row(3, 176, 224, 160);
+    } else if (screen === "paused") {
+      panel(
+        "Pausa",
+        g.chapter.name + "  ·  " + g.done + " / " + g.total + " faroles",
+      );
+      items.forEach((_, i) => row(i, 155, 94 + i * 29, 202));
+    } else if (screen === "options") {
+      panel("Ajustes", "Se aplican al momento", 21, 269);
+      items.slice(0, -1).forEach(([id, label, value], i) => {
+        let y = 83 + 29 * i;
+        if (selected === i) brush(p, 140, y, 232, 24);
+        text(p, label, 153, y + 9, ivory, "left", 1, 1);
+        text(p, value, 359, y + 9, gold, "right", 1, 1);
+        hit(id, 140, y, 232, 24);
+      });
+      text(
+        p,
+        [
+          "Música y efectos · tecla M",
+          "Pistas y pausas para aprender el giro.",
+          "El ritmo lento da más tiempo para actuar.",
+          "Reduce el movimiento del paisaje.",
+          "",
+        ][selected],
+        256,
+        207,
+        soft,
+        "center",
+      );
+      row(4, 176, 226, 160);
+    } else if (screen === "book") {
+      const page = pages[app.page];
+      panel(page.head, page.sub, 21, 266, 356);
+      page.body.forEach((s, i) =>
+        text(p, s, 256, 93 + 16 * i, ivory, "center"),
+      );
+      box(110, 159, 292, 1, "#8e5147");
+      text(p, page.tip, 256, 173, gold, "center");
+      text(
+        p,
+        "CUADERNO    " + (app.page + 1) + " / " + pages.length,
+        256,
+        204,
+        soft,
+        "center",
+        2,
+      );
+      tile("prev", "left", 119, 207, selected === 0, 15);
+      tile("next", "right", 393, 207, selected === 1, 15);
+      row(2, 178, 225, 156);
+    } else if (screen === "result") {
+      const last = g.index === chapters.length - 1;
+      const note = [
+        "La distancia cambia con cada paso.",
+        "Entrar también es tomar la iniciativa.",
+        "La última luz ya flota en la bahía.",
+      ][g.index];
+      panel(last ? "Entre mareas" : g.chapter.name, note, 23, 267, 340);
+      for (let i = 0; i < g.total; i++)
+        Maai.bay.lantern(
+          p,
+          256 + (i - (g.total - 1) / 2) * 23,
+          98 + sin(wind * 2 + i) * 1.5,
+          0.75,
+        );
+      text(
+        p,
+        g.cranes +
+          " grullas  ·  Mejor racha " +
+          g.longest +
+          "  ·  Fallos " +
+          g.errors,
+        256,
+        122,
+        ivory,
+        "center",
+      );
+      items.forEach((_, i) => row(i, 152, 145 + i * 29, 208));
+      text(
+        p,
+        app.writable
+          ? "Progreso guardado en este dispositivo"
+          : "Progreso disponible solo en esta sesión",
+        256,
+        240,
+        soft,
+        "center",
+      );
+    }
+    return buttons;
+  }
+  return { draw, prompt };
+})();

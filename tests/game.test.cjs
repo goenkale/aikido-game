@@ -1,0 +1,117 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+require("../src/tide.js");
+require("../src/game.js");
+const { Game, SAVE } = Maai.game;
+function memoryStore() {
+  const data = new Map();
+  return { getItem: (k) => data.get(k), setItem: (k, v) => data.set(k, v) };
+}
+function until(app, expr) {
+  for (let f = 0; f < 450; f++) {
+    if (expr()) return;
+    app.tick(1 / 50);
+  }
+  assert.fail(JSON.stringify(app.level));
+}
+function visit(app) {
+  const g = app.level;
+  if (!g.placed) {
+    app.down(1, g.pool > g.player ? "right" : "left");
+    until(app, () => Math.abs(g.player - g.pool) < 3);
+    app.up(1);
+  }
+  until(app, () => g.ready && g.gap < 94);
+  app.down(2, "action");
+  until(app, () => g.turn >= 0.98);
+  app.up(2);
+  until(app, () => g.phase === "approach" || g.finished);
+}
+test("Complete the campaign without jumping over any transition and reload each save", () => {
+  const store = memoryStore(),
+    played = [];
+  let a = new Game(store, (e) => played.push(e));
+  a.activate("start");
+  for (let i = 0; i < 3; i++) {
+    const g = a.level;
+    assert.equal(g.index, i);
+    for (let j = 0; j < g.total; j++) visit(a);
+    assert.equal(a.screen, "result");
+    let restored = new Game(store);
+    assert.equal(restored.data.cleared, i + 1);
+    assert.equal(restored.data.cranes[i], g.total);
+    assert.equal(restored.data.chains[i], g.total);
+    restored.activate("start");
+    assert.equal(restored.level.index, (i + 1) % 3);
+    a.activate(a.items[0][0]);
+  }
+  assert.equal(a.screen, "home");
+  assert.equal(played.filter((e) => e === "crane").length, 15);
+  assert.equal(played.filter((e) => e === "final").length, 3);
+});
+test("Locked chapter cannot be selected with arrows or opened directly", () => {
+  const a = new Game();
+  a.activate("chapters");
+  a.choose(1);
+  assert.equal(a.selected, 3);
+  a.choose(1);
+  assert.equal(a.selected, 0);
+  a.activate("chapter2");
+  assert.equal(a.screen, "chapters");
+  a.activate("chapter0");
+  assert.equal(a.screen, "play");
+});
+test("Losing focus during the pivot preserves progress and needs a fresh hold", () => {
+  const a = new Game();
+  a.activate("start");
+  until(a, () => a.level.ready);
+  a.down(1, "action");
+  a.tick(0.4);
+  const t = a.level.turn;
+  a.pause();
+  a.up(1);
+  a.activate("book");
+  a.activate("next");
+  a.activate("back");
+  assert.equal(a.screen, "paused");
+  a.activate("resume");
+  a.tick(1);
+  assert.equal(a.level.turn, t);
+  a.down(2, "action");
+  a.tick(2);
+  a.up(2);
+  assert.equal(a.level.done, 1);
+});
+test("Concurrent touch and keyboard input must not release a held action", () => {
+  const a = new Game();
+  a.activate("start");
+  until(a, () => a.level.ready);
+  a.down(1, "action");
+  a.down(2, "action");
+  a.up(1);
+  a.tick(2);
+  assert.equal(a.level.phase, "turn");
+  a.up(2);
+  assert.equal(a.level.phase, "lit");
+});
+test("Options survive a reload, malformed or unavailable storage cannot break play", () => {
+  const s = memoryStore();
+  s.setItem(SAVE, "{");
+  let a = new Game(s);
+  assert.equal(a.data.cleared, 0);
+  s.setItem(SAVE, JSON.stringify({ cleared: -1, cranes: [987], sound: 3 }));
+  a = new Game(s);
+  assert.equal(a.data.sound, true);
+  assert.equal(a.data.cranes[0], 0);
+  a.activate("options");
+  a.activate("guide");
+  a.activate("slow");
+  a.activate("sound");
+  a = new Game(s);
+  assert(!a.data.sound && !a.data.guide && a.data.slow);
+  a = new Game();
+  a.activate("start");
+  for (let i = 0; i < 4; i++) visit(a);
+  assert(!a.writable);
+  assert.equal(a.screen, "result");
+});
