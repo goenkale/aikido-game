@@ -224,7 +224,11 @@ Maai.wave = (() => {
               -22,
               22,
             );
-          this.player = this.origin + this.distance * this.dir;
+          // A little weight transfer keeps the shared hand within reach.
+          // Only the deliberate step (distance) can complete the encounter.
+          this.player =
+            this.origin +
+            clamp(this.distance, this.travel - 9, this.travel + 9) * this.dir;
           this.walking = this.player !== before;
           if (this.distance * this.along > 12) this.footfall ??= this.lead;
           else this.footfall = null;

@@ -204,6 +204,16 @@ Maai.ui = (() => {
       box(x + 4, y - 3, 2, 9, c);
       box(x, y - 3, 1, 2, c);
     }
+    if (id === "wave") {
+      line(x - 7, y + 3, x - 3, y + 1, c, 2);
+      line(x - 3, y + 1, x, y - 4, c, 2);
+      line(x, y - 4, x + 4, y - 5, c, 2);
+      line(x + 4, y - 5, x + 6, y - 2, c, 2);
+      line(x + 5, y - 2, x + 3, y - 2, c, 2);
+      line(x, y + 3, x + 2, y + 1, c);
+      line(x + 2, y + 1, x + 5, y + 3, c);
+      box(x - 6, y + 5, 13, 1, c);
+    }
     if (id === "book") {
       for (let d of [1, -1]) {
         line(x, y - 4, x + d * 6, y - 5, c);

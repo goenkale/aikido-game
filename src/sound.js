@@ -145,6 +145,15 @@ Maai.instrument = function () {
         surf(0.24, 630, 0.87, 0.15);
         note(-12, 0.14, 0.53);
         break;
+      case "roll":
+        surf(0.18, 780, 0.94, 0.32);
+        note(-5, 0.076, 0.7);
+        break;
+      case "land":
+        surf(0.11, 175, 0.28, 0.018);
+        note(-17, 0.13, 0.34);
+        pluck(12, 0.46, 0.025);
+        break;
       case "miss":
         surf(0.12, 128, 0.5, 0.03);
         note(-17, 0.17, 0.46);

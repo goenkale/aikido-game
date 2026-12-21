@@ -65,6 +65,18 @@ Maai.bay = (() => {
       peaks: ["#31807b", "#1f515f", "#17364b", "#171d36"],
       water: ["#61d6a8", "#167573", "#124556", "#101d37"],
     },
+    {
+      sky: ["#5e3a72", "#b96888", "#ffa28d", "#ffd796", "#fff4b4"],
+      sun: "#fffbdb",
+      sy: 105,
+      r: 26,
+      shine: "#ffce79",
+      light: "#ffdfa7",
+      cloud: "#bf6b82",
+      rim: "#ffcf9c",
+      peaks: ["#ef9986", "#b27280", "#774f72", "#503558"],
+      water: ["#fda586", "#b16078", "#805474", "#533556"],
+    },
   ];
   function horizon(p, n) {
     const { box, poly, line, oval, grad, glow, ctx } = p;
@@ -661,6 +673,7 @@ Maai.bay = (() => {
     return cached[n];
   }
   function draw(p, n, time, lights = 0) {
+    if (n === 5) return Maai.pavilion.draw(p, time, lights);
     const { ctx, box, line, sparkle, glow } = p;
     const b = palettes[n],
       randomWave = random(50);
@@ -741,5 +754,9 @@ Maai.bay = (() => {
       if (i % 5 === 0) box(x + 1, y - 1, 2, 1, "#ffca4c");
     }
   }
-  return { draw, leaves, lantern };
+  function vista(p) {
+    horizon(p, 5);
+    sea(p, 5);
+  }
+  return { draw, leaves, lantern, vista };
 })();

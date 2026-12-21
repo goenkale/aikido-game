@@ -32,16 +32,29 @@ Maai.replay = (() => {
     "entry",
     "done",
     "error",
+    "wave",
+    "motion",
+    "lead",
+    "lower",
+    "along",
+    "flow",
+    "drop",
+    "roll",
+    "launch",
+    "anchor",
+    "stepTime",
   ];
   function sample(g) {
     const f = { phase: g.phase };
     for (const k of fields) f[k] = g[k];
     if (g.phase === "miss" || g.phase === "lit") {
-      f.phase = g.isUke
-        ? "follow"
-        : g.turn > 0 || ["short", "long"].includes(g.error)
-          ? "turn"
-          : "approach";
+      f.phase = g.wave
+        ? g.motion
+        : g.isUke
+          ? "follow"
+          : g.turn > 0 || ["short", "long"].includes(g.error)
+            ? "turn"
+            : "approach";
       f.walking = false;
     }
     return f;
@@ -58,15 +71,24 @@ Maai.replay = (() => {
       const end = g.phase === "miss" || g.phase === "lit";
       if (end && this.frames.length === 0) return;
       this.elapsed += dt;
-      if (!end && this.frames.length && this.elapsed < 1 / RATE) return;
+      const last = this.frames.at(-1);
+      // Capture the first playable frame even if the player reacts before
+      // the next sample. C must be able to find both cues at any refresh rate.
+      const cue =
+        g.wave && ((g.ready && !last?.ready) || (g.aligned && !last?.aligned));
+      if (!end && last && !cue && this.elapsed < 1 / RATE) return;
       this.elapsed %= 1 / RATE;
       // Retain the movement leading into a guided stop, however long one waits.
-      const last = this.frames.at(-1);
       if (
         !end &&
         last?.phase === g.phase &&
         g.assisted &&
-        ((g.phase === "turn" && g.turn === 1 && last.turn === 1) ||
+        ((g.wave &&
+          g.phase === "lead" &&
+          g.lead === last.lead &&
+          g.player === last.player) ||
+          (g.wave && g.phase === "roll" && g.roll === last.roll) ||
+          (g.phase === "turn" && g.turn === 1 && last.turn === 1) ||
           (g.phase === "approach" &&
             last.uke === g.uke &&
             last.player === g.player &&
@@ -88,6 +110,14 @@ Maai.replay = (() => {
     const change = frames.findIndex((f) => f.response);
     if (change >= 0) return { index: change, label: "Cambio de ritmo" };
     const last = frames.at(-1);
+    if (last.wave) {
+      const land = frames.findIndex((f) => f.aligned);
+      if (land >= 0) return { index: land, label: "Apoyo" };
+      const lead = frames.findIndex((f) => f.ready);
+      if (lead >= 0)
+        return { index: lead, label: last.lower ? "Descenso" : "Paso" };
+      return { index: frames.length - 1, label: "Último instante" };
+    }
     if (last.isUke) {
       const contact = frames.findLastIndex(
         (f, i) =>
@@ -143,6 +173,25 @@ Maai.replay = (() => {
     }
   }
   function read(f) {
+    if (f.wave) {
+      if (f.phase === "rise") return ["Ya recuperas la postura.", false];
+      if (f.phase === "roll") {
+        if (f.aligned) return ["Vuelve el apoyo. Aquí puedes soltar.", true];
+        if (f.roll > Maai.wave.CLOSE)
+          return ["Los pies ya se habían apoyado.", false];
+        return ["El movimiento continúa. Mantén Espacio.", false];
+      }
+      if (!f.ready) return ["Todavía no se distingue el gesto.", false];
+      const arrow = f.flow < 0 ? "←" : "→";
+      if (!f.lower)
+        return ["La luz queda alta. Un paso basta.  " + arrow, true];
+      return [
+        f.along > 0
+          ? "La luz baja hacia delante. Mae  " + arrow
+          : "La luz baja hacia atrás. Ushiro  " + arrow,
+        true,
+      ];
+    }
     if (f.isUke) {
       if (f.phase === "invite")
         return ["Acércate para iniciar el contacto.", false];

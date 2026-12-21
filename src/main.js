@@ -37,6 +37,10 @@
       label =
         "Dos aguas. Pisa pronto el aro para que tu pareja frene o espera fuera hasta que acelere. Prueba los dos ritmos. " +
         label;
+    if (app.screen === "wave")
+      label =
+        "La ola. Sigue la luz con la flecha. Si baja, mantén también Espacio y suelta cuando vuelvas a apoyar los pies. " +
+        label;
     if (app.screen === "review")
       label = "Repetición. " + Maai.replay.read(app.review.current)[0];
     if (label !== announce) {
@@ -165,7 +169,10 @@
       scrubbing = event.pointerId;
       return scrub(event);
     }
-    if (app.screen === "play" && ["left", "right", "action"].includes(id)) {
+    if (
+      app.screen === "play" &&
+      ["left", "right", "action", "roll-left", "roll-right"].includes(id)
+    ) {
       canvas.setPointerCapture(event.pointerId);
       sounds.start(app.data.sound);
       app.down("p" + event.pointerId, id);

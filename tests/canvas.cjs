@@ -98,6 +98,7 @@ key("Escape");
 key("ArrowUp");
 key("ArrowUp");
 key("ArrowUp");
+key("ArrowUp");
 key("Enter");
 label(/orilla/);
 shot("chapters");
@@ -298,7 +299,7 @@ assert(Number.isInteger(saved.duet));
 key("ArrowUp");
 label(/Portada/);
 key("Enter");
-touch(116, 188);
+touch(116, 171);
 lift();
 label(/Eres uke/);
 shot("echo");
@@ -347,8 +348,126 @@ label(/Cambiar de lado/);
 shot("echo-result");
 key("Enter");
 label(/←/);
+key("Escape");
+key("ArrowUp");
+key("Enter");
+touch(110, 193);
+lift();
+label(/La ola.*Aprender/);
+tick(50);
+shot("wave-demo");
+key("Enter");
+label(/Observa/);
+shot("dojo");
+key("Space");
+label(/Antes del gesto/);
+key("Space");
+until(/La luz baja/);
+tick(7);
+shot("wave-cue");
+touch(425, 265);
+tick(12);
+shot("wave-roll");
+events.blur();
+lift();
+label(/Seguir/);
+key("Enter");
+label(/Mantén Espacio o Ukemi para seguir/);
+touch(425, 265);
+until(/Apoyo/);
+tick(3);
+lift();
+tick();
+until(/Mae ukemi/);
+key("KeyR");
+key("KeyC");
+label(/Vuelve el apoyo/);
+shot("wave-review");
+key("Escape");
+until(/La luz baja/);
+tick(6);
+down("ArrowRight");
+down("Space");
+tick(13);
+shot("wave-back");
+until(/Apoyo/);
+tick(3);
+up("Space");
+up("ArrowRight");
+until(/Ushiro ukemi/);
+until(/Luz alta/);
+key("Space");
+label(/Bastaba un paso/);
+key("Space");
+until(/Luz alta/);
+touch(202, 265);
+until(/Paso corto/);
+lift();
+until(/Luz alta/);
+down("KeyD");
+until(/Paso corto/);
+up("KeyD");
+for (const arrow of ["KeyD", "KeyA"]) {
+  until(/La luz baja/);
+  tick(4);
+  down(arrow);
+  down("Space");
+  until(/Apoyo/);
+  tick(3);
+  up("Space");
+  up(arrow);
+  until(/Ushiro ukemi|Mae ukemi/);
+}
+until(/Ola libre/);
+shot("wave-result");
+assert.equal(JSON.parse([...store.values()][0]).school, 6);
+key("Enter");
+label(/Observa/);
+shot("wave-free");
+// Read the hand's gold chevron and the spark at the feet in the actual
+// rendered frames. The free round is shuffled and gives no named hints.
+function mark(color, x, y, w, h) {
+  const rgba = canvas.getContext("2d").getImageData(x, y, w, h).data;
+  for (let i = 0; i < rgba.length; i += 4) {
+    if ((rgba[i] << 16) + (rgba[i + 1] << 8) + rgba[i + 2] === color)
+      return [x + ((i / 4) % w), y + Math.floor(i / 4 / w)];
+  }
+}
+function waitMark(...args) {
+  for (let i = 0; i < 60; i++) {
+    const m = mark(...args);
+    if (m) return m;
+    tick();
+  }
+  assert.fail("Missing visual cue: " + status.textContent);
+}
+for (let i = 0; i < 8; i++) {
+  until(/Sigue el movimiento/);
+  const [x, y] = waitMark(0xffec9f, 205, 158, 102, 40);
+  if (y > 174) {
+    tick(4);
+    touch(x < 256 ? 80 : 425, 265);
+    tick();
+    label(/Mantén hasta recuperar/);
+    waitMark(0xfffdbe, 40, 216, 432, 13);
+    tick(3);
+    lift();
+    until(/Ushiro ukemi|Mae ukemi/);
+  } else {
+    touch(x < 256 ? 202 : 310, 265);
+    until(/Paso corto/);
+    lift();
+  }
+}
+until(/Otra ronda/);
+shot("wave-final");
+const records = JSON.parse([...store.values()][0]);
+assert.equal(records.free, 8);
+assert.equal(records.cleared, 3);
+assert.equal(records.duet, saved.duet);
+assert.equal(records.school, 6);
 const pixels = canvas.getContext("2d").getImageData(0, 0, 512, 288).data;
 assert(new Set(new Uint32Array(pixels.buffer)).size > 500);
 console.log(
-  "Canvas, menús, entradas, pausa, repeticiones, campaña completa, Dos aguas y El eco OK",
+  "Canvas, menús, entradas, pausa, repeticiones, campaña completa, Dos aguas, El eco, La ola y Ola libre OK",
 );

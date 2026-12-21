@@ -712,6 +712,302 @@ Maai.echo = (() => {
 })();
 </script>
     <script>
+// src/wave.js
+"use strict";
+// La ola. The height of the hands is a visual convention for the game.
+// No input prescribes how to perform a fall on a real mat.
+Maai.wave = (() => {
+  const { clamp, ease } = Maai.tide;
+  const SCHOOL = [
+    // forward (+1) or backward (-1), lower the contact, lead duration, hesitation
+    [1, true, 1.6, false],
+    [-1, true, 1.55, false],
+    [1, false, 1.55, false],
+    [-1, false, 1.29, true],
+    [-1, true, 1.33, false],
+    [1, true, 1.18, true],
+  ];
+  const OPEN = 0.47,
+    LAND = 0.76,
+    CLOSE = 1.06;
+  const errors = {
+    early: ["Antes del gesto", "Espera a ver si la luz de las manos baja."],
+    level: ["Bastaba un paso", "La luz seguía alta. Usa solo la flecha."],
+    direction: ["Sentido contrario", "Sigue el movimiento de las manos."],
+    alone: ["Falta dirección", "Mantén la flecha y pulsa Espacio a la vez."],
+    missed: ["Se fue la ola", "Cuando baje la luz, pulsa flecha y Espacio."],
+    still: ["Faltó un paso", "Si la luz sigue alta, acompaña con la flecha."],
+    short: ["Aún en el aire", "Suelta Espacio al volver los pies al tatami."],
+    late: ["Ya tenías apoyo", "Suelta al ver los pies en el tatami."],
+  };
+  function sequence(random = Math.random) {
+    // Two shuffled sets. A retry preserves the exact same cue and pace.
+    const steps = [];
+    for (let i = 0; i < 2; i++) {
+      const pool = [
+        [1, true],
+        [-1, true],
+        [1, false],
+        [-1, false],
+      ];
+      while (pool.length) {
+        const [direction, lower] = pool.splice(
+          Math.floor(random() * pool.length),
+          1,
+        )[0];
+        steps.push([direction, lower, 1.08 + random() * 0.43, random() < 0.45]);
+      }
+    }
+    return steps;
+  }
+  class Wave {
+    constructor(options = {}, free = false, side = 1, random = Math.random) {
+      this.wave = this.isUke = true;
+      this.free = free;
+      this.chapter = { name: free ? "Ola libre" : "La ola" };
+      this.light = 5;
+      this.steps = free ? sequence(random) : SCHOOL;
+      this.startSide = this.dir = side;
+      this.guide = options.guide !== false;
+      this.slow = !!options.slow;
+      this.retries =
+        this.done =
+        this.cranes =
+        this.chain =
+        this.longest =
+        this.errors =
+          0;
+      this.events = [];
+      this.begin();
+    }
+    get total() {
+      return this.steps.length;
+    }
+    get finished() {
+      return this.phase === "finish";
+    }
+    get assisted() {
+      return this.guide && ((!this.free && this.done < 3) || this.retries >= 2);
+    }
+    get hints() {
+      return this.guide && (!this.free || this.assisted);
+    }
+    get ready() {
+      return this.phase === "lead" && this.lead >= OPEN;
+    }
+    get aligned() {
+      return this.phase === "roll" && this.roll >= LAND && this.roll <= CLOSE;
+    }
+    get origin() {
+      return 256 - 31 * this.dir;
+    }
+    setPhase(phase) {
+      this.phase = phase;
+      this.age = 0;
+      this.events.push(phase);
+    }
+    begin() {
+      const [along, lower, span, hesitation] = this.steps[this.done];
+      this.along = along;
+      this.flow = this.dir * along;
+      this.lower = lower;
+      this.span = span;
+      this.hesitation = hesitation;
+      this.player = this.origin;
+      this.partner = 512 - this.origin;
+      this.lead =
+        this.roll =
+        this.move =
+        this.drop =
+        this.travel =
+        this.distance =
+          0;
+      this.stepTime = 0;
+      this.footfall = null;
+      this.pending = 0;
+      this.walking = false;
+      this.perfect = false;
+      this.error = null;
+      this.motion = null;
+      this.setPhase("listen");
+    }
+    miss(code) {
+      this.motion = this.phase;
+      this.error = code;
+      this.errors++;
+      this.retries++;
+      this.chain = 0;
+      this.pending = 0;
+      this.setPhase("miss");
+    }
+    press(axis = 0) {
+      if (this.phase === "miss") {
+        this.begin();
+        return;
+      }
+      if (this.phase !== "lead" && this.phase !== "listen") return;
+      if (!this.ready) return this.miss("early");
+      if (!this.lower) return this.miss("level");
+      // Allow the two keys to land in either order on a physical keyboard.
+      if (!axis) {
+        this.pending = 0.135;
+        return;
+      }
+      if (axis !== this.flow) return this.miss("direction");
+      this.pending = 0;
+      this.launch = this.player;
+      this.anchor = this.partner;
+      this.duration = (this.along > 0 ? 1.39 : 1.28) * (this.span / 1.5) ** 0.4;
+      this.walking = false;
+      this.setPhase("roll");
+    }
+    release() {
+      if (this.pending > 0) return this.miss("alone");
+      if (this.phase !== "roll") return;
+      if (!this.aligned) return this.miss(this.roll < LAND ? "short" : "late");
+      this.smooth =
+        Math.abs(this.roll - 0.91) < 0.092 && Math.abs(this.lead - 0.7) < 0.17;
+      this.setPhase("rise");
+    }
+    resolve() {
+      this.motion = this.phase;
+      this.perfect = this.lower
+        ? this.smooth
+        : this.footfall >= 0.32 &&
+          this.footfall <= 0.79 &&
+          Math.abs(this.distance - this.travel) < 5;
+      this.cranes += Number(this.perfect);
+      this.longest = Math.max(this.longest, ++this.chain);
+      this.done++;
+      this.entry = this.player;
+      this.retries = 0;
+      this.walking = false;
+      this.setPhase("lit");
+    }
+    receive(t) {
+      this.roll = t;
+      const u = clamp(t, 0, 1);
+      const forward = this.along > 0;
+      // The forward trajectory passes in front of tori. In the rear
+      // recovery the hips rock back, then forward over the returning feet.
+      const distance = forward
+        ? 138 * ease(clamp(u / 0.93, 0, 1))
+        : 82 * ease(clamp(u / 0.58, 0, 1)) -
+          15 * ease(clamp((u - 0.59) / 0.38, 0, 1));
+      this.player = this.launch + this.flow * distance;
+      this.partner =
+        this.anchor -
+        this.dir * (forward ? 42 : 19) * ease(clamp(u / 0.72, 0, 1));
+    }
+    tick(delta, axis = 0) {
+      const dt = delta * (this.slow ? 0.68 : 1);
+      this.age += dt;
+      switch (this.phase) {
+        case "listen": {
+          const wait = this.hesitation ? 1.18 : 0.73;
+          // A small displacement before the commitment is not a request to fall.
+          this.travel = this.hesitation
+            ? -this.along * 7 * Math.sin((Math.PI * this.age) / wait) ** 2
+            : 0;
+          this.partner = 512 - this.origin + this.travel * this.dir;
+          if (this.age >= wait) this.setPhase("lead");
+          break;
+        }
+        case "lead": {
+          if (this.pending > 0) {
+            if (axis) {
+              this.press(axis);
+              return;
+            }
+            this.pending -= dt;
+            if (this.pending <= 0) return this.miss("alone");
+          }
+          const limit = this.assisted ? 0.72 : 1;
+          const previous = this.lead;
+          this.lead = Math.min(limit, this.lead + dt / this.span);
+          if (previous < OPEN && this.ready) this.events.push("cue");
+          const offset = ease(clamp(this.lead / 0.85, 0, 1));
+          this.drop = this.lower
+            ? ease(clamp((this.lead - 0.28) / 0.32, 0, 1))
+            : 0;
+          this.travel = 22 * offset * this.along;
+          this.partner = 512 - this.origin + this.travel * this.dir;
+          const before = this.player;
+          if (axis)
+            this.distance = clamp(
+              this.distance + axis * this.dir * 100 * dt,
+              -22,
+              22,
+            );
+          // A little weight transfer keeps the shared hand within reach.
+          // Only the deliberate step (distance) can complete the encounter.
+          this.player =
+            this.origin +
+            clamp(this.distance, this.travel - 9, this.travel + 9) * this.dir;
+          this.walking = this.player !== before;
+          if (this.distance * this.along > 12) this.footfall ??= this.lead;
+          else this.footfall = null;
+          if (this.ready) {
+            if (
+              axis !== 0 &&
+              axis !== this.flow &&
+              this.distance * this.along < -10
+            )
+              return this.miss("direction");
+            if (!this.lower && this.distance * this.along > 12) {
+              this.stepTime += dt;
+              if (this.stepTime >= 0.16 && this.lead >= 0.7)
+                return this.resolve();
+            } else this.stepTime = 0;
+          }
+          if (!this.assisted && this.lead >= 1 && !this.pending)
+            this.miss(this.lower ? "missed" : "still");
+          break;
+        }
+        case "roll": {
+          const previous = this.roll;
+          this.receive(
+            Math.min(this.assisted ? 0.92 : 2, this.roll + dt / this.duration),
+          );
+          if (previous < LAND && this.aligned) this.events.push("land");
+          if (this.roll > CLOSE) this.miss("late");
+          break;
+        }
+        case "rise":
+          this.receive(Math.min(1.18, this.roll + dt / this.duration));
+          if (this.roll >= 1.18) this.resolve();
+          break;
+        case "miss":
+          if (this.age > 3.1) this.begin();
+          break;
+        case "lit":
+          if (this.age >= 1.15) {
+            if (this.done === this.total) {
+              this.setPhase("finish");
+              break;
+            }
+            this.from = this.player;
+            this.other = this.partner;
+            if (this.lower && this.along > 0) this.dir *= -1;
+            this.setPhase("return");
+          }
+          break;
+        case "return": {
+          const v = ease(clamp(this.age / 0.9, 0, 1));
+          this.player = this.from + (this.origin - this.from) * v;
+          this.partner = this.other + (512 - this.origin - this.other) * v;
+          this.distance = (this.player - this.from) * this.dir;
+          this.travel = (this.partner - this.other) * this.dir;
+          if (this.age >= 0.93) this.begin();
+          break;
+        }
+      }
+    }
+  }
+  return { Wave, SCHOOL, OPEN, LAND, CLOSE, sequence, errors };
+})();
+</script>
+    <script>
 // src/replay.js
 "use strict";
 Maai.replay = (() => {
@@ -747,16 +1043,29 @@ Maai.replay = (() => {
     "entry",
     "done",
     "error",
+    "wave",
+    "motion",
+    "lead",
+    "lower",
+    "along",
+    "flow",
+    "drop",
+    "roll",
+    "launch",
+    "anchor",
+    "stepTime",
   ];
   function sample(g) {
     const f = { phase: g.phase };
     for (const k of fields) f[k] = g[k];
     if (g.phase === "miss" || g.phase === "lit") {
-      f.phase = g.isUke
-        ? "follow"
-        : g.turn > 0 || ["short", "long"].includes(g.error)
-          ? "turn"
-          : "approach";
+      f.phase = g.wave
+        ? g.motion
+        : g.isUke
+          ? "follow"
+          : g.turn > 0 || ["short", "long"].includes(g.error)
+            ? "turn"
+            : "approach";
       f.walking = false;
     }
     return f;
@@ -773,15 +1082,24 @@ Maai.replay = (() => {
       const end = g.phase === "miss" || g.phase === "lit";
       if (end && this.frames.length === 0) return;
       this.elapsed += dt;
-      if (!end && this.frames.length && this.elapsed < 1 / RATE) return;
+      const last = this.frames.at(-1);
+      // Capture the first playable frame even if the player reacts before
+      // the next sample. C must be able to find both cues at any refresh rate.
+      const cue =
+        g.wave && ((g.ready && !last?.ready) || (g.aligned && !last?.aligned));
+      if (!end && last && !cue && this.elapsed < 1 / RATE) return;
       this.elapsed %= 1 / RATE;
       // Retain the movement leading into a guided stop, however long one waits.
-      const last = this.frames.at(-1);
       if (
         !end &&
         last?.phase === g.phase &&
         g.assisted &&
-        ((g.phase === "turn" && g.turn === 1 && last.turn === 1) ||
+        ((g.wave &&
+          g.phase === "lead" &&
+          g.lead === last.lead &&
+          g.player === last.player) ||
+          (g.wave && g.phase === "roll" && g.roll === last.roll) ||
+          (g.phase === "turn" && g.turn === 1 && last.turn === 1) ||
           (g.phase === "approach" &&
             last.uke === g.uke &&
             last.player === g.player &&
@@ -803,6 +1121,14 @@ Maai.replay = (() => {
     const change = frames.findIndex((f) => f.response);
     if (change >= 0) return { index: change, label: "Cambio de ritmo" };
     const last = frames.at(-1);
+    if (last.wave) {
+      const land = frames.findIndex((f) => f.aligned);
+      if (land >= 0) return { index: land, label: "Apoyo" };
+      const lead = frames.findIndex((f) => f.ready);
+      if (lead >= 0)
+        return { index: lead, label: last.lower ? "Descenso" : "Paso" };
+      return { index: frames.length - 1, label: "Último instante" };
+    }
     if (last.isUke) {
       const contact = frames.findLastIndex(
         (f, i) =>
@@ -858,6 +1184,25 @@ Maai.replay = (() => {
     }
   }
   function read(f) {
+    if (f.wave) {
+      if (f.phase === "rise") return ["Ya recuperas la postura.", false];
+      if (f.phase === "roll") {
+        if (f.aligned) return ["Vuelve el apoyo. Aquí puedes soltar.", true];
+        if (f.roll > Maai.wave.CLOSE)
+          return ["Los pies ya se habían apoyado.", false];
+        return ["El movimiento continúa. Mantén Espacio.", false];
+      }
+      if (!f.ready) return ["Todavía no se distingue el gesto.", false];
+      const arrow = f.flow < 0 ? "←" : "→";
+      if (!f.lower)
+        return ["La luz queda alta. Un paso basta.  " + arrow, true];
+      return [
+        f.along > 0
+          ? "La luz baja hacia delante. Mae  " + arrow
+          : "La luz baja hacia atrás. Ushiro  " + arrow,
+        true,
+      ];
+    }
     if (f.isUke) {
       if (f.phase === "invite")
         return ["Acércate para iniciar el contacto.", false];
@@ -952,6 +1297,18 @@ Maai.bay = (() => {
       rim: "#58c3a3",
       peaks: ["#31807b", "#1f515f", "#17364b", "#171d36"],
       water: ["#61d6a8", "#167573", "#124556", "#101d37"],
+    },
+    {
+      sky: ["#5e3a72", "#b96888", "#ffa28d", "#ffd796", "#fff4b4"],
+      sun: "#fffbdb",
+      sy: 105,
+      r: 26,
+      shine: "#ffce79",
+      light: "#ffdfa7",
+      cloud: "#bf6b82",
+      rim: "#ffcf9c",
+      peaks: ["#ef9986", "#b27280", "#774f72", "#503558"],
+      water: ["#fda586", "#b16078", "#805474", "#533556"],
     },
   ];
   function horizon(p, n) {
@@ -1549,6 +1906,7 @@ Maai.bay = (() => {
     return cached[n];
   }
   function draw(p, n, time, lights = 0) {
+    if (n === 5) return Maai.pavilion.draw(p, time, lights);
     const { ctx, box, line, sparkle, glow } = p;
     const b = palettes[n],
       randomWave = random(50);
@@ -1629,7 +1987,295 @@ Maai.bay = (() => {
       if (i % 5 === 0) box(x + 1, y - 1, 2, 1, "#ffca4c");
     }
   }
-  return { draw, leaves, lantern };
+  function vista(p) {
+    horizon(p, 5);
+    sea(p, 5);
+  }
+  return { draw, leaves, lantern, vista };
+})();
+</script>
+    <script>
+// src/pavilion.js
+"use strict";
+Maai.pavilion = (() => {
+  const { surface, pens, random } = Maai.pixel;
+  const { sin, cos, abs, PI } = Math;
+  const ink = "#1e152e",
+    edge = "#834043";
+  let still;
+  function branch(p, flip) {
+    const { ctx, line, oval, box, poly } = p;
+    const r = random(flip ? 534 : 315);
+    ctx.save();
+    if (flip) {
+      ctx.translate(512, 0);
+      ctx.scale(-1, 1);
+    }
+    function limb(points, w) {
+      for (let i = 2; i < points.length; i += 2) {
+        let x = points[i - 2],
+          y = points[i - 1],
+          xx = points[i],
+          yy = points[i + 1];
+        const weight = Math.max(1, w - i * 0.6);
+        line(x, y, xx, yy, "#3d213e", weight);
+        line(x + weight - 1, y, xx + weight - 1, yy, "#af5656", 1);
+      }
+    }
+    const coords = flip
+      ? [
+          [63, 167, 84, 140, 91, 97, 128, 64, 140, 21],
+          [88, 122, 109, 113, 143, 109, 155, 96],
+          [110, 88, 157, 70, 164, 50],
+          [132, 50, 189, 42, 208, 19],
+        ]
+      : [
+          [63, 178, 85, 162, 100, 115, 87, 68, 124, 39],
+          [98, 138, 121, 112, 158, 103, 170, 89, 201, 87],
+          [94, 93, 136, 68, 169, 66, 182, 32],
+          [130, 68, 182, 53, 229, 35],
+        ];
+    coords.forEach((v, i) => limb(v, i ? 6 : 14));
+    const blooms = [];
+    for (const points of coords)
+      for (let i = 2; i < points.length; i += 2) {
+        const x = points[i],
+          y = points[i + 1];
+        if (y > 126) continue;
+        for (let j = 0; j < 4; j++) {
+          const a = r(2 * PI),
+            ex = x + cos(a) * r(30, 6),
+            ey = y + sin(a) * r(13, 5);
+          line(x, y, ex, ey, "#45203d", 2);
+          blooms.push([ex, ey, r(21, 8), r(11, 5)]);
+        }
+      }
+    for (let i = 0; i < 42; i++)
+      blooms.push([r(233, 66), r(51, 19), r(27, 11), r(13, 6)]);
+    for (const [x, y, w, h] of blooms) {
+      oval(x, y, w * 0.8, h * 0.7, "#752745");
+      for (let j = 0; j < 48; j++) {
+        const a = r(1, -1),
+          b = r(1, -1) * (1 - a * a) ** 0.5;
+        const u = x + a * w,
+          v = y + b * h,
+          z = -b + 0.45 * a + r(0.85);
+        const c =
+          z < 0
+            ? "#8b354f"
+            : z < 0.45
+              ? "#b44159"
+              : z < 0.98
+                ? "#e75a6b"
+                : z < 1.38
+                  ? "#ff8b89"
+                  : "#ffcfad";
+        box(u, v, r(6, 2), r(4, 1), c);
+        if (j % 4 === 0)
+          box(u + 1, v + 2, 1, 1, z > 0.75 ? "#ffedbc" : "#ec6c79");
+      }
+    }
+    // A few petals on the outer branches break the silhouette.
+    for (let i = 0; i < 55; i++) {
+      const x = r(206, 92),
+        y = r(132, 70);
+      box(x, y, 2, 1, i % 3 ? "#ff96a1" : "#ffda9d");
+    }
+    ctx.restore();
+  }
+  function mats(p) {
+    const { box, poly, grad, line, glow } = p;
+    const rand = random(3134);
+    box(0, 175, 512, 16, ink);
+    for (let i = 0; i < 4; i++) {
+      const y = 176 + i * 3;
+      box(0, y, 512, 2, i === 0 ? "#ffbc74" : i === 1 ? "#ba6246" : "#754044");
+      for (let j = 0; j < 65; j++)
+        box(rand(512), y, rand(14, 3), 1, "#65364573");
+    }
+    grad(0, 188, 512, 100, ["#ddaa6d", "#e2bd7b", "#bc9769", "#704d5b"]);
+    for (let y = 188; y < 288; y++) {
+      const v = y - 188;
+      for (let x = 0; x < 512; x += 3) {
+        const k = x / 3 + v;
+        box(x, y, 1, 1, k % 2 ? "#643e3936" : "#fff0aa3e");
+        if (rand() < 0.15) box(x + 1, y, 2, 1, "#55324e16");
+      }
+    }
+    function seam(y, w) {
+      box(0, y, 512, w, ink);
+      box(0, y + 1, 512, w - 2, "#2b4240");
+      for (let i = 0; i < 512; i += 7) {
+        box(i, y + 1, 2, 1, "#8a8060");
+        if (w >= 4) box(i + 3, y + w - 2, 2, 1, "#667057");
+      }
+    }
+    seam(188, 3);
+    seam(202, 3);
+    seam(238, 5);
+    for (let d of [-1, 1]) {
+      for (let [x, z, y, y2, w] of [
+        [85, 99, 191, 202, 3],
+        [168, 212, 205, 238, 5],
+        [0, 0, 243, 288, 6],
+      ]) {
+        const a = 256 + x * d,
+          b = 256 + z * d;
+        poly(
+          "#35253b",
+          a - w / 2,
+          y,
+          a + w / 2,
+          y,
+          b + w * 0.7,
+          y2,
+          b - w * 0.7,
+          y2,
+        );
+        line(a, y, b, y2 - 1, "#647059", 2);
+      }
+      poly(
+        "#51314a5f",
+        256 + 177 * d,
+        188,
+        256 + 256 * d,
+        188,
+        256 + 256 * d,
+        288,
+        256 + 155 * d,
+        288,
+      );
+    }
+    poly("#ffed9d3e", 171, 188, 383, 188, 304, 285, 45, 285);
+    for (let x of [133, 384, 395])
+      poly("#6b30462a", x, 188, x + 7, 188, x - 74, 288, x - 84, 288);
+    glow(324, 185, 93, "#ffd579", 0.52);
+    for (let i = 0; i < 120; i++) {
+      let x = rand(512),
+        y = rand(246, 190);
+      if (abs(x - 256) < 148 && i % 7) continue;
+      box(x - 1, y + 1, 4, 1, "#6435546e");
+      box(x, y, 3, 1, i % 3 ? "#ee8881" : "#ffe6b7");
+      box(x + 3, y - 1, 1, 1, "#fff4bf");
+    }
+    grad(0, 233, 512, 55, ["#14112b00", "#26183288", "#161324"]);
+  }
+  function structure(p) {
+    const { ctx, line, poly, box, oval, grad } = p;
+    const r = random(192);
+    for (let d = 0; d < 2; d++) {
+      ctx.save();
+      if (d) {
+        ctx.translate(512, 0);
+        ctx.scale(-1, 1);
+      }
+      box(0, 0, 76, 188, ink);
+      grad(2, 29, 53, 139, ["#7b4154", "#f58967", "#ffd278", "#b66054"]);
+      for (let j = 0; j < 12; j++) {
+        let y = 33 + j * 12;
+        box(0, y, 56, 2, "#612a3d");
+        box(0, y + 2, 56, 1, "#ffbd73");
+      }
+      for (let x = 4; x < 56; x += 13) {
+        box(x, 28, 2, 140, "#582039");
+        box(x + 2, 30, 1, 139, "#ffbc76");
+      }
+      for (let [x, w] of [
+        [0, 12],
+        [51, 9],
+        [64, 17],
+      ]) {
+        box(x, 20, w, 170, ink);
+        box(x + 2, 20, w - 4, 164, edge);
+        box(x + 2, 20, w - 6, 164, "#492038");
+        for (let i = 0; i < 70; i++)
+          box(x + r(w - 2), r(175, 32), 1, r(15, 3), "#2c16302e");
+        line(x + w - 2, 25, x + w - 2, 183, "#ee9861");
+        for (let y of [42, 154, 179]) {
+          box(x - 1, y, w + 2, 6, ink);
+          box(x, y + 1, w, 1, "#8e5353");
+          box(x + w - 5, y + 2, 2, 2, "#e69950");
+        }
+      }
+      box(0, 168, 60, 14, "#411c32");
+      for (let i = 0; i < 3; i++) box(3, 170 + i * 4, 50, 1, edge);
+      box(0, 186, 83, 4, ink);
+      box(0, 186, 83, 1, "#b56445");
+      // Brackets under the eaves.
+      for (let i = 0; i < 3; i++) {
+        box(45, 28 + i * 6, 75 - 12 * i, 6, ink);
+        box(47, 29 + i * 6, 70 - 12 * i, 2, edge);
+      }
+      poly(ink, 0, 189, 49, 189, 14, 230, 0, 230);
+      box(0, 0, 6, 243, ink);
+      ctx.restore();
+    }
+    for (let i = 0; i < 8; i++) {
+      box(0, i * 4, 512, 4, i % 2 ? edge : ink);
+      box(0, i * 4 + 1, 512, 1, "#52283c");
+    }
+    for (let x = 9; x < 512; x += 28) {
+      box(x, 5, 12, 17, ink);
+      box(x + 1, 7, 9, 10, "#462239");
+      box(x + 10, 7, 1, 12, "#9f4f41");
+    }
+    box(0, 22, 512, 8, ink);
+    box(0, 30, 512, 1, "#ee8861");
+    // Shaded hanging leaf emblems repeat between the posts.
+    for (let x of [72, 440]) {
+      box(x - 8, 20, 17, 15, ink);
+      oval(x, 28, 5, 5, "#af7053");
+      oval(x, 28, 4, 4, "#5a283b");
+      for (let i = 0; i < 5; i++)
+        oval(x + 2 * sin(1.256 * i), 28 + 2 * cos(1.256 * i), 1, 1, "#ffb85b");
+    }
+  }
+  function draw(p, t, lights) {
+    if (!still) {
+      still = surface();
+      const b = pens(still.getContext("2d"));
+      Maai.bay.vista(b);
+      branch(b, false);
+      branch(b, true);
+      mats(b);
+      structure(b);
+    }
+    const { ctx, glow, line, box, oval, poly } = p;
+    ctx.drawImage(still, 0, 0);
+    for (let d of [-1, 1]) {
+      const x = 256 + d * 159,
+        dx = Math.round(sin(t * 1.35 + d) * 2);
+      line(x, 30, x + dx, 75, ink);
+      Maai.bay.lantern(p, x + dx, 88, 0.87);
+      line(x + dx, 100, x + 2 * dx, 110, "#8b2332");
+      for (let k = -2; k <= 2; k++)
+        line(x + 2 * dx, 110, x + dx * 3 + k, 116, k ? "#b22c39" : "#f59449");
+    }
+    for (let i = 0; i < lights; i++) {
+      const x = 256 + (i % 2 ? 1 : -1) * (110 + Math.floor(i / 2) * 15);
+      const y = 170 + sin(i * 1.9 + t * 2);
+      glow(x, y, 13, "#ff9827", 0.9);
+      box(x - 4, y + 3, 9, 2, ink);
+      box(x - 2, y - 3, 5, 6, "#ffae46");
+      box(x - 1, y - 2, 3, 4, "#fff8b6");
+    }
+    for (let i = 0; i < 42; i++) {
+      const x = 92 + ((i * 129 + t * 9) % 327) + sin(i + t) * 10;
+      const y = 34 + ((t * (6 + (i % 10)) + i * 57) % 156);
+      const v = sin(i * 4.7 + t * 1.9);
+      box(x, y, v * 4, 1, i % 3 ? "#ffbeb0" : "#fff9c1");
+      box(x + v, y + 1, 2, 1, i % 3 ? "#fb7c83" : "#ffe6b6");
+    }
+    for (let j = 0; j < 14; j++)
+      box(
+        307 + j * 4 + sin(t * 3 + j) * 3,
+        150 + ((j * 7) % 23),
+        4,
+        1,
+        "#ffedb6be",
+      );
+  }
+  return { draw };
 })();
 </script>
     <script>
@@ -1650,14 +2296,14 @@ Maai.actors = (() => {
   ];
   const hair = ["#191326", "#363046", "#51405a", "#b36951"];
   const silver = ["#393040", "#766676", "#ad9da1", "#f6d2a4"];
-  function face(p, partner, x, y, t, back, tilt) {
+  function face(p, partner, x, y, t, back, tilt, tie = true) {
     const { box, poly, line, oval, ctx } = p;
     const h = partner ? silver : hair;
     ctx.save();
     ctx.translate(round(x), round(y + tilt));
     if (!partner) {
       // The red tie and two loose ends make the lead easy to find mid-turn.
-      for (let i = 0; i < 2; i++) {
+      for (let i = 0; tie && i < 2; i++) {
         let px = -9,
           py = -2;
         for (let j = 1; j <= 9; j++) {
@@ -2274,6 +2920,7 @@ Maai.actors = (() => {
     }
   }
   function draw(p, g, t) {
+    if (g?.wave) return Maai.ukemi.draw(p, g, t);
     if (g?.isUke) return echo(p, g, t);
     const { oval, glow, sparkle, ctx, line } = p;
     const phase = g?.phase,
@@ -2354,7 +3001,396 @@ Maai.actors = (() => {
       sparkle(hand.x, hand.y, "#fffada", 2);
     }
   }
-  return { draw, body };
+  return { draw, body, face };
+})();
+</script>
+    <script>
+// src/ukemi.js
+"use strict";
+Maai.ukemi = (() => {
+  const { min, max, abs, round, cos, sin, PI } = Math;
+  const { clamp, ease } = Maai.tide;
+  const ink = "#100f21",
+    shade = "#191931",
+    fold = "#30304a",
+    silk = "#504661",
+    edge = "#98726c";
+  const ivory = "#f4e3cb",
+    linen = "#bcb7c0",
+    blue = "#85809a",
+    rim = "#fffadb";
+  const skin = "#ec9a67",
+    warm = "#ffd194",
+    dark = "#a95845";
+  // Coordinates from the moving hip axis and the local mat plane.
+  // Time, waist y, shoulder, head, pitch, far knee/foot, near knee/foot,
+  // far elbow/hand and near elbow/hand. Mirroring happens after interpolation.
+  // prettier-ignore
+  const forward = [
+    [0,   -36,  4,-55,  5,-68,  6, 14,-19, 17,-3,  -8,-18,-17,-3, 22,-48,32,-53, 12,-41,32,-39],
+    [.12, -30, 14,-46, 22,-54, 35, 18,-18, 12,-3, -11,-16,-24,-3, 28,-38,37,-31, 18,-29,33,-22],
+    [.24, -31, 21,-33, 30,-30, 94, 20,-25, 16,-4, -18,-21,-36,-13, 36,-28,43,-13, 24,-17,35,-4],
+    [.32, -38, 19,-24, 21,-15,142, 17,-29,  5,-13,-20,-34,-36,-42, 34,-20,37,-5, 23,-10, 9,-4],
+    [.39, -36, 10,-15,  2,-13,179, 17,-34,  2,-23,-14,-50,-15,-67, 25,-10,37,-6,  9, -5,-7,-5],
+    [.46, -31, -2,-10,-14,-15,215, 10,-45, -5,-38, -1,-52,  6,-71, 13, -5,25,-9,  5,-17,16,-24],
+    [.54, -20,-18,-11,-27,-19,266,  3,-39,-12,-45, 16,-36, 30,-50, -5,-6, 8,-9, -5,-21, 5,-34],
+    [.62, -11,-21,-18,-23,-30,310,  5,-30, -5,-16, 20,-22, 38,-26, -8,-16, 6,-24, -8,-29, 8,-34],
+    [.70, -10, -8,-29, -4,-41,351,  8,-25, -8, -8, 19,-18, 29, -9,  6,-24,19,-34,  1,-36,18,-41],
+    [.76, -13,  5,-34, 12,-45,383,  9, -7,-10, -3, 18,-21, 24, -3, 20,-33,29,-43, 16,-27,31,-31],
+    [.85, -21,  9,-41, 15,-52,383, -2, -6,-18, -3, 17,-21, 17, -3, 24,-43,33,-49, 18,-33,32,-39],
+    [.93, -31,  6,-51, 10,-64,373, -5,-14,-17, -3, 15,-19, 17, -3, 22,-50,31,-54, 15,-42,28,-47],
+    [1,   -36,  2,-55,  3,-68,360, -8,-18,-17, -3, 13,-19, 17, -3, 21,-52,29,-58, 12,-43,24,-52],
+  ];
+  // A rear recovery rocks back to the original facing. It never inverts.
+  // prettier-ignore
+  const backward = [
+    [0,   -36,  4,-55,  5,-68,  6, 14,-19, 17,-3,  -8,-18,-17,-3, 22,-48,32,-53, 12,-41,32,-39],
+    [.13, -29,  2,-50,  7,-62, 16, 19,-21, 22,-3,  -6,-13,-22,-3, 18,-44,31,-51, 12,-37,29,-34],
+    [.25, -17, -4,-38,  1,-50,  8, 20,-18, 31,-3,   7, -7,-10,-3, 12,-31,26,-42,  9,-29,25,-28],
+    [.35, -10,-15,-25,-14,-38,-18, 18,-19, 36,-11, 15,-15, 17,-4,  0,-28,12,-39, -3,-18,11,-22],
+    [.44, -12,-21,-15,-28,-26,-46, 14,-27, 24,-41, 12,-28, 29,-22, -9,-25, 2,-37,-16, -6,-1, -4],
+    [.54, -22,-19,-11,-30,-19,-65,  2,-39, -9,-54, 11,-38, 28,-45, -8,-22, 1,-35,-10, -5, 5, -4],
+    [.62, -15,-21,-13,-29,-23,-50, 11,-32,  1,-44, 18,-29, 34,-30,-10,-25, 2,-32,-12, -7, 4, -5],
+    [.69, -10,-16,-24,-16,-37,-17, 15,-16, -3,-10, 19,-18, 33,-13, -2,-24,10,-37, -4,-14,10,-22],
+    [.76, -12,  1,-33,  6,-45, 18,  6, -7,-12,-3, 19,-19, 25,-3, 16,-30,27,-41,  9,-24,25,-31],
+    [.86, -21,  8,-41, 14,-52, 21, -2, -6,-18,-3, 18,-22, 18,-3, 22,-40,32,-48, 16,-33,29,-40],
+    [1,   -36,  2,-55,  3,-68,  0, -8,-18,-17,-3, 13,-19, 17,-3, 21,-52,29,-58, 12,-43,24,-52],
+  ];
+  function pose(along, u) {
+    const keys = along > 0 ? forward : backward;
+    const i = keys.findIndex((k) => k[0] >= u);
+    if (i <= 0) return keys[i === 0 ? 0 : keys.length - 1];
+    const a = keys[i - 1],
+      b = keys[i],
+      t = (u - a[0]) / (b[0] - a[0]);
+    return a.map((v, j) => v + (b[j] - v) * t);
+  }
+
+  let head;
+  function figure(p, x, y, d, along, u, time) {
+    const { ctx, poly, oval, line, box } = p;
+    const [
+      ,
+      hip,
+      sx,
+      sy,
+      hx,
+      hy,
+      degrees,
+      kx,
+      ky,
+      fx,
+      fy,
+      jx,
+      jy,
+      gx,
+      gy,
+      ex,
+      ey,
+      wx,
+      wy,
+      lx,
+      ly,
+      ax,
+      ay,
+    ] = pose(along, u);
+    ctx.save();
+    ctx.translate(round(x), round(y));
+    ctx.scale(d, 1);
+    ctx.beginPath();
+    ctx.rect(-89, -103, 178, 105);
+    ctx.clip();
+    // Draw tapered cloth along both bones of each articulated limb.
+    function band(x, y, a, b, w, r, col, shift = 0) {
+      const length = Math.hypot(a - x, b - y) || 1;
+      const nx = (y - b) / length,
+        ny = (a - x) / length;
+      const w1 = w + shift,
+        w2 = w - shift,
+        r1 = r + shift,
+        r2 = r - shift;
+      poly(
+        col,
+        x + nx * w1,
+        y + ny * w1,
+        a + nx * r1,
+        b + ny * r1,
+        a - nx * r2,
+        b - ny * r2,
+        x - nx * w2,
+        y - ny * w2,
+      );
+    }
+    function leg(x, y, a, b, near) {
+      const col = near ? fold : "#25223d",
+        hi = near ? silk : "#403854";
+      const dx = b - y,
+        dy = x - a,
+        m = Math.hypot(dx, dy) || 1;
+      const toeX = a + (dx / m) * 8,
+        toeY = min(-2, b + (dy / m) * 8);
+      band(a, b, toeX, toeY, 4, 2, ink);
+      oval(a, b, 4, 3, ink);
+      band(a, b, toeX, toeY, 2, 1.3, near ? skin : dark);
+      oval(a, b, 3, 2, near ? skin : dark);
+      box(toeX - 1, toeY - 1, 2, 1, warm);
+      const tx = a + 0.17 * (x - a),
+        ty = b + 0.17 * (y - b);
+      for (const [c, s] of [
+        [ink, 1.5],
+        [col, 0],
+      ]) {
+        band(0, hip, x, y, 9 + s, 7 + s, c);
+        oval(x, y, 7 + s, 7 + s, c);
+        band(x, y, tx, ty, 7 + s, 9 + s, c);
+      }
+      band(0, hip, x, y, 3, 1.4, hi, -3);
+      band(x, y, tx, ty, 1, 3, hi, -3);
+      band(x, y, tx, ty, 1, 1.7, shade, 2);
+      band(0, hip, x, y, 1, 1, shade, 2);
+      line(
+        x - 0.11 * (x - a),
+        y - 0.11 * (y - b),
+        tx + (dy / m) * 5,
+        ty + (dx / m) * 5,
+        hi,
+      );
+      band(tx, ty, tx + 0.09 * (x - a), ty + 0.09 * (y - b), 8, 8, shade);
+      line(
+        tx - (5 * dx) / m,
+        ty - (5 * dy) / m,
+        tx + dx / m,
+        ty + dy / m,
+        near ? edge : silk,
+      );
+    }
+    function arm(a, b, c, d, near) {
+      const start = sx + (near ? -3 : 3);
+      const col = near ? ivory : linen,
+        low = near ? linen : blue;
+      const tx = a + (c - a) * 0.65,
+        ty = b + (d - b) * 0.65;
+      band(tx, ty, c, d, 4, 3, ink);
+      oval(c, d, 3, 3, ink);
+      band(tx, ty, c, d, 2, 2, skin);
+      oval(c, d, 2, 2, skin);
+      box(c, d - 1, 2, 1, warm);
+      for (const [color, s] of [
+        [ink, 1.4],
+        [low, 0],
+      ]) {
+        band(start, sy, a, b, 6 + s, 5 + s, color);
+        oval(a, b, 5 + s, 5 + s, color);
+        band(a, b, tx, ty, 5 + s, 6 + s, color);
+      }
+      band(start, sy, a, b, 4, 3, col, -1);
+      band(a, b, tx, ty, 3, 4, col, -1);
+      band(tx, ty, tx + 0.13 * (a - tx), ty + 0.13 * (b - ty), 6, 6, blue);
+      line(start, sy - 2, a, b - 3, near ? rim : ivory);
+    }
+    const a = (degrees * PI) / 180,
+      tx = hx - 8 * cos(a) + 2 * sin(a),
+      ty = hy - 8 * sin(a) - 2 * cos(a);
+    for (let i = 0; i < 2; i++) {
+      let px = tx,
+        py = ty;
+      for (let j = 1; j <= 9; j++) {
+        const xx = tx - j * along * 1.95,
+          yy = min(
+            -2,
+            ty +
+              sin(5 * time + j * 0.42 + i) * j * 0.35 +
+              j * (0.27 + i * 0.42),
+          );
+        line(px, py, xx, yy, i ? "#f03022" : "#ad2030", i + 1);
+        px = xx;
+        py = yy;
+      }
+    }
+    oval(0, hip, 11, 10, ink);
+    oval(0, hip, 10, 9, fold);
+    leg(kx, ky, fx, fy, false);
+    poly(
+      shade,
+      0,
+      hip,
+      kx,
+      ky,
+      (kx + jx) * 0.43,
+      (ky + jy) * 0.43 + 0.14 * hip,
+      jx,
+      jy,
+    );
+    leg(jx, jy, gx, gy, true);
+    arm(ex, ey, wx, wy, false);
+    band(0, hip, sx, sy, 11, 12, ink);
+    oval(sx, sy, 11, 7, ink);
+    band(0, hip, sx, sy, 9, 10, linen);
+    oval(sx, sy, 9, 6, ivory);
+    band(0, hip, sx, sy, 6, 7, ivory, 2);
+    const len = Math.hypot(sx, sy - hip),
+      nx = (hip - sy) / len,
+      ny = sx / len;
+    line(sx - 4 * nx, sy - 4 * ny, 7 * nx, hip + 7 * ny, blue, 2);
+    line(sx - 3 * nx, sy - 3 * ny, 8 * nx, hip + 8 * ny, rim);
+    line(sx + 5 * nx, sy + 5 * ny, sx * 0.54, sy * 0.54 + hip * 0.46, ink, 2);
+    band(0, hip, 0.18 * sx, hip + 0.18 * (sy - hip), 11, 11, ink);
+    line(-9 * nx, hip - 9 * ny, 9 * nx, hip + 9 * ny, silk);
+    band(
+      5 * nx,
+      hip + 5 * ny,
+      7 * nx - 0.3 * sx,
+      hip + 7 * ny - 0.3 * (sy - hip),
+      2,
+      1,
+      ink,
+    );
+    if (!head) {
+      head = Maai.pixel.surface(32, 32);
+      Maai.actors.face(
+        Maai.pixel.pens(head.getContext("2d")),
+        false,
+        16,
+        16,
+        0,
+        0,
+        0,
+        false,
+      );
+    }
+    ctx.save();
+    ctx.translate(round(hx), round(hy));
+    ctx.rotate(a);
+    ctx.drawImage(head, -16, -16);
+    ctx.restore();
+    arm(lx, ly, ax, ay, true);
+    ctx.restore();
+  }
+  function draw(p, g, t) {
+    const { oval, glow, sparkle, line, box, ctx } = p;
+    const phase = g.phase === "miss" ? g.motion : g.phase;
+    const contact = phase === "lead" || phase === "listen";
+    const stroll = phase === "return";
+    const fwd = g.along > 0,
+      d = g.dir;
+    const r = stroll ? 0 : g.roll;
+    const passing = fwd ? sin(PI * clamp(r / 0.86, 0, 1)) : 0;
+    const py = 224 + round(6 * passing),
+      ty = 222 - round(20 * passing);
+    const hand = contact
+      ? {
+          x: (g.player + g.partner) * 0.5 + (g.travel - g.distance) * d * 0.12,
+          y: 169 + round(18 * g.drop + 1.5 * sin(t * 3)),
+        }
+      : null;
+    const turn = fwd ? ease(clamp((r - 0.31) / 0.36, 0, 1)) : 0;
+    for (const [x, y, w] of [
+      [g.partner, ty, 33],
+      [g.player, py, 33 + 9 * sin(PI * clamp(r, 0, 1))],
+    ]) {
+      oval(x, y + 1, w, 5, "#38183455");
+      oval(x, y, w * 0.71, 3, "#2f112d56");
+    }
+    // Tori follows the first part of the descent, then withdraws the hand.
+    let guideHand = hand;
+    if (
+      !contact &&
+      !stroll &&
+      (phase === "roll" || phase === "rise") &&
+      r < 0.32
+    ) {
+      const progress = ease(r / 0.32);
+      const startX =
+        (g.launch + g.anchor) * 0.5 + (g.travel - g.distance) * d * 0.12;
+      const startY = 169 + 18 * g.drop;
+      guideHand = {
+        x: startX + (g.partner - 32 * d - startX) * progress,
+        y: startY + (ty - 51 - startY) * progress + 9 * sin(PI * progress),
+      };
+    }
+    const bow = phase === "finish" ? 0.55 : 0;
+    Maai.actors.body(p, {
+      x: g.partner,
+      y: ty,
+      dir: -d,
+      partner: true,
+      t,
+      walk: -g.travel * 0.14 + (r > 0 ? r * 5 : 0),
+      step:
+        stroll || (phase === "lead" && g.lead < 0.7) || (r > 0 && r < 0.7)
+          ? 1
+          : 0,
+      reach: contact ? 0.45 + g.drop * 0.5 : Math.max(0, 1 - r * 1.1),
+      turn,
+      hand: guideHand,
+      bow,
+    });
+    if (r > 0 && r < 1) {
+      // The arc traces the path across the tatami, behind the rolling figure.
+      if (r > 0.14) {
+        const alpha = ctx.globalAlpha;
+        ctx.globalAlpha = clamp(min((r - 0.14) * 4, (1 - r) * 3.2), 0, 1);
+        for (let j = 0; j < 36; j++) {
+          const a = PI * (j / 41 + 0.07),
+            k = j / 36;
+          const x = g.player - g.flow * (45 * cos(a) + 21),
+            y = py - 6 - sin(a) * (25 + 9 * k);
+          box(x, y, 2, 1, j < 15 ? "#ff9927" : "#fff7b2");
+          if (j % 9 === 1) sparkle(x, y, "#fff9c1", 2);
+        }
+        ctx.globalAlpha = alpha;
+      }
+      figure(p, g.player, py, d, g.along, r, t);
+    } else {
+      Maai.actors.body(p, {
+        x: g.player,
+        y: py,
+        dir: d,
+        partner: false,
+        t,
+        walk: g.distance * 0.14,
+        step: stroll || g.walking ? 1 : 0,
+        turn: fwd ? ease(clamp((r - 1) / 0.18, 0, 1)) : 0,
+        reach: contact ? 0.38 + g.drop * 0.48 : 0,
+        hand,
+        bow,
+      });
+    }
+    if (hand) {
+      const col = g.ready && g.lower ? "#ff9348" : "#ffe076";
+      if (phase === "lead") {
+        const startX = 256,
+          startY = 169;
+        for (let i = 0; i < 16; i++) {
+          const u = i / 16;
+          box(
+            startX + (hand.x - startX) * u,
+            startY + (hand.y - startY) * u * u,
+            2,
+            1,
+            "#fffcbc",
+          );
+        }
+      }
+      glow(hand.x, hand.y, 19, col, 0.94);
+      sparkle(hand.x, hand.y, "#fffac3", g.ready ? 6 : 4);
+      if (g.ready) {
+        const x = hand.x + g.flow * 16;
+        line(x, hand.y, x - 4 * g.flow, hand.y - 3, ink, 2);
+        line(x, hand.y, x - 4 * g.flow, hand.y + 3, ink, 2);
+        line(x, hand.y, x - 4 * g.flow, hand.y - 3, "#ffec9f");
+        line(x, hand.y, x - 4 * g.flow, hand.y + 3, "#ffec9f");
+      }
+    }
+    if (g.aligned || (phase === "rise" && r < 1.1)) {
+      const x = g.player + 21 * d;
+      glow(x, py - 2, 17, "#ffb32f", 0.9);
+      sparkle(x, py - 3, "#fffdbe", 4);
+      for (let i = -1; i <= 1; i += 2)
+        line(x + 6 * i, py, x + 12 * i, py - 3, "#fff9d8");
+    }
+  }
+  return { draw, figure, pose };
 })();
 </script>
     <script>
@@ -2564,6 +3600,16 @@ Maai.ui = (() => {
       box(x - 5, y - 3, 2, 9, c);
       box(x + 4, y - 3, 2, 9, c);
       box(x, y - 3, 1, 2, c);
+    }
+    if (id === "wave") {
+      line(x - 7, y + 3, x - 3, y + 1, c, 2);
+      line(x - 3, y + 1, x, y - 4, c, 2);
+      line(x, y - 4, x + 4, y - 5, c, 2);
+      line(x + 4, y - 5, x + 6, y - 2, c, 2);
+      line(x + 5, y - 2, x + 3, y - 2, c, 2);
+      line(x, y + 3, x + 2, y + 1, c);
+      line(x + 2, y + 1, x + 5, y + 3, c);
+      box(x - 6, y + 5, 13, 1, c);
     }
     if (id === "book") {
       for (let d of [1, -1]) {
@@ -2964,6 +4010,28 @@ Maai.game = (() => {
       ],
       tip: "Cinco tramos. Usa solo las flechas para moverte.",
     },
+    {
+      head: "Ukemi",
+      sub: "Recibir y volver a estar presente",
+      body: [
+        "En La ola juegas como uke. Sigue la luz.",
+        "Si queda alta, basta con dar un paso.",
+        "Si baja, mantén la flecha y Espacio.",
+        "Suelta Espacio al volver a apoyar los pies.",
+      ],
+      tip: "La luz es una pista del juego. Practica en el dojo.",
+    },
+    {
+      head: "Mae y ushiro",
+      sub: "La dirección depende de tu postura",
+      body: [
+        "Mae va hacia delante. Tras la rodada",
+        "vuelves a mirar a tu pareja desde el otro lado.",
+        "Ushiro va hacia atrás. Te incorporas",
+        "en el mismo lado del tatami.",
+      ],
+      tip: "Estas escenas no son una guía para aprender a caer.",
+    },
   ];
   function progress() {
     return {
@@ -2972,6 +4040,8 @@ Maai.game = (() => {
       chains: [0, 0, 0],
       echo: 0,
       duet: null,
+      school: null,
+      free: null,
       mirror: false,
       sound: true,
       guide: true,
@@ -2996,6 +4066,12 @@ Maai.game = (() => {
         raw.duet <= duet.steps.length
       )
         data.duet = raw.duet;
+      for (const [k, limit] of [
+        ["school", 6],
+        ["free", 8],
+      ])
+        if (Number.isInteger(raw[k]) && raw[k] >= 0 && raw[k] <= limit)
+          data[k] = raw[k];
       for (let k of ["sound", "guide", "slow", "calm", "mirror"])
         if (typeof raw[k] === "boolean") data[k] = raw[k];
       if (
@@ -3057,8 +4133,20 @@ Maai.game = (() => {
             ],
             ["chapters", "Capítulos", "gate"],
             ["echo", "El eco · Uke", "crane"],
+            ["wave", "La ola · Ukemi", "wave"],
             ["book", "Cuaderno", "book"],
             ["options", "Ajustes", "gear"],
+          ];
+        case "wave":
+          return [
+            ["school", "Aprender", "play"],
+            [
+              "free",
+              "Ola libre",
+              d.school === null ? "lock" : "wave",
+              d.school === null,
+            ],
+            ["back", "Volver", "back"],
           ];
         case "chapters":
           return [
@@ -3109,6 +4197,12 @@ Maai.game = (() => {
         case "farewell":
           return [["summary", "Ver resultado"]];
         case "result":
+          if (this.level.wave)
+            return [
+              ["free", this.level.free ? "Otra ronda" : "Ola libre", "wave"],
+              ["other", "Cambiar de lado", "play"],
+              ["home", "Portada", "back"],
+            ];
           if (this.level.duet)
             return [
               ["retry", "Repetir", "play"],
@@ -3153,6 +4247,8 @@ Maai.game = (() => {
       }
     }
     go(screen, selected = 0) {
+      if (this.screen === "play" && this.level?.wave) this.level.pending = 0;
+      if (screen === "home") this.level = null;
       this.controls.clear();
       this.hover = "";
       this.screen = screen;
@@ -3179,6 +4275,34 @@ Maai.game = (() => {
       this.go("play");
       this.sound("bell");
     }
+    wave(free = false, side = 1, steps = null) {
+      if (free && this.data.school === null) return;
+      this.level = new Maai.wave.Wave(this.data, free, side);
+      if (steps) {
+        this.level.steps = steps;
+        this.level.begin();
+      }
+      this.demo = null;
+      this.newRecording();
+      this.go("play");
+      this.sound("bell");
+    }
+    resetDemo() {
+      this.demo = new Maai.wave.Wave({ guide: true });
+      this.demo.steps = Maai.wave.SCHOOL.slice(0, 3);
+    }
+    demonstrate(dt) {
+      const g = this.demo;
+      while (dt > 1e-9) {
+        const step = Math.min(1 / 120, dt);
+        if (g.ready && g.lower && g.lead >= 0.68) g.press(g.flow);
+        if (g.phase === "roll" && g.roll >= 0.9) g.release();
+        g.tick(step, g.ready ? g.flow : 0);
+        dt -= step;
+      }
+      g.events.length = 0;
+      if (g.finished) this.resetDemo();
+    }
     newRecording() {
       this.recording = new Maai.replay.Recorder();
       this.recording.record(this.level, 0);
@@ -3204,9 +4328,11 @@ Maai.game = (() => {
     down(key, id) {
       if (this.screen !== "play" || this.controls.has(key)) return;
       const held = this.holding;
+      const combined = id === "roll-left" ? -1 : id === "roll-right" ? 1 : 0;
+      if (combined) id = "action";
       this.controls.set(key, id);
       if (id === "action" && !held) {
-        this.level.press();
+        this.level.press(combined || this.axis);
         this.recording.record(this.level, 0);
       }
     }
@@ -3263,6 +4389,11 @@ Maai.game = (() => {
         if (this.screen === "play") return this.pause();
         if (this.screen === "paused") return this.activate("resume");
         if (this.screen === "home") return;
+        if (this.screen === "wave") {
+          this.demo = null;
+          this.go("home", 3);
+          return;
+        }
         if (this.screen === "duet") return this.activate("chapters");
         if (["book", "options"].includes(this.screen))
           this.go(this.previous, this.lastSelection);
@@ -3277,6 +4408,14 @@ Maai.game = (() => {
         }
         if (id === "sound") this.play(d.sound ? "unmute" : "mute");
       } else if (id === "echo") return this.echo();
+      else if (id === "wave") {
+        this.resetDemo();
+        this.go("wave");
+      } else if (id === "school") return this.wave();
+      else if (id === "free")
+        return this.wave(true, g?.wave ? -g.startSide : 1);
+      else if (id === "other" && g?.wave)
+        return this.wave(g.free, -g.startSide, g.steps);
       else if (id === "duet" && d.cleared === chapters.length) this.go("duet");
       else if (id === "pair" && this.screen === "duet")
         return this.start("duet");
@@ -3286,16 +4425,18 @@ Maai.game = (() => {
       else if (id === "home") {
         this.level = null;
         this.go("home");
-      } else if (id === "retry")
+      } else if (id === "retry") {
+        if (g.wave) return this.wave(g.free, g.startSide, g.steps);
         return g.isUke ? this.echo(g.dir) : this.start(g.index);
-      else if (id === "continue") return this.start(g.index + 1);
+      } else if (id === "continue") return this.start(g.index + 1);
       else if (id === "resume") {
         // A paused held entry waits for a new press, never a phantom release.
         this.go("play");
       } else if (id === "book" || id === "options") {
         this.previous = this.screen;
         this.lastSelection = this.selected;
-        this.page = 0;
+        this.page =
+          id === "book" && this.screen === "paused" && g?.wave ? 6 : 0;
         this.go(id, id === "book" ? 1 : 0);
       } else if (id === "prev" || id === "next")
         this.page =
@@ -3321,9 +4462,13 @@ Maai.game = (() => {
         if (this.finale >= 7.5) this.go("result");
         return;
       }
+      if (this.screen === "wave") {
+        this.demonstrate(dt * (this.data.calm ? 0.57 : 0.93));
+        return;
+      }
       if (this.screen !== "play") return;
       const g = this.level;
-      if (g.phase === "turn" && !this.holding) return;
+      if ((g.phase === "turn" || g.phase === "roll") && !this.holding) return;
       const ready = g.ready,
         aligned = g.aligned;
       while (dt > 1e-9) {
@@ -3342,11 +4487,20 @@ Maai.game = (() => {
           this.sound(event === "miss" && g.repeated ? "select" : event);
         if (event === "brake" || event === "surge") this.sound(event);
         if (event === "follow") this.sound("near");
+        if (
+          event === "roll" ||
+          event === "land" ||
+          (event === "cue" && g.hints)
+        )
+          this.sound(event === "cue" ? (g.lower ? "surge" : "near") : event);
       }
       if (g.finished) {
         const i = g.index,
           d = this.data;
-        if (g.isUke) {
+        if (g.wave) {
+          const record = g.free ? "free" : "school";
+          d[record] = Math.max(d[record] ?? 0, g.cranes);
+        } else if (g.isUke) {
           d.echo = Math.max(d.echo, g.cranes);
           d.mirror = g.dir > 0;
         } else if (g.duet) {
@@ -3433,7 +4587,33 @@ Maai.paint = (() => {
     ctx.globalAlpha = 1;
   }
   function failure(g) {
+    if (g.wave) return Maai.wave.errors[g.error];
     return (g.isUke ? Maai.echo.errors : messages)[g.error];
+  }
+  function wavePrompt(g, held) {
+    const arrow = g.flow > 0 ? "→" : "←";
+    if (g.phase === "listen") return "Observa la luz entre las manos.";
+    if (g.phase === "lead") {
+      if (g.pending > 0) return "Añade la flecha que sigue la luz.";
+      if (!g.ready || !g.hints) return "Sigue el movimiento de las manos.";
+      if (!g.lower) return "Luz alta. Solo un paso  " + arrow;
+      return "La luz baja. Mantén  " + arrow + " + Espacio";
+    }
+    if (g.phase === "roll") {
+      if (!held) return "Mantén Espacio o Ukemi para seguir.";
+      if (g.hints && g.aligned) return "¡Apoyo! Suelta Espacio o Ukemi.";
+      return "Mantén hasta recuperar el apoyo.";
+    }
+    if (g.phase === "rise") return "Vuelve a mirar a tu pareja.";
+    if (g.phase === "lit") {
+      const name = !g.lower
+        ? "Paso corto"
+        : g.along > 0
+          ? "Mae ukemi"
+          : "Ushiro ukemi";
+      return name + (g.perfect ? "  ·  Grulla de luz" : "  ·  Farol encendido");
+    }
+    return "";
   }
   function invitation(g) {
     if (g.required === "brake") return "Pisa el aro pronto para que frene.";
@@ -3441,6 +4621,7 @@ Maai.paint = (() => {
     return "Elige cuándo avanzar al aro.";
   }
   function prompt(g, held) {
+    if (g.wave) return wavePrompt(g, held);
     if (g.isUke) {
       const arrow = (direction) => (direction < 0 ? "←" : "→");
       if (g.phase === "invite")
@@ -3572,6 +4753,71 @@ Maai.paint = (() => {
       text(p, head.toUpperCase(), 256, top + 19, ivory, "center", 1, 0, 2);
       if (sub) text(p, sub, 256, top + 43, gold, "center", 1);
     }
+    if (screen === "wave") {
+      Maai.pavilion.draw(p, wind, 0);
+      const demo = app.demo;
+      ctx.save();
+      ctx.translate(74, 0);
+      Maai.actors.draw(p, demo, wind);
+      ctx.restore();
+      grad(
+        0,
+        0,
+        259,
+        288,
+        ["#140f25ff", "#181025fd", "#21122cf5", "#21122c00"],
+        true,
+      );
+      grad(202, 235, 310, 53, ["#19132c00", "#130f27e6", "#141023"]);
+      icon(p, "wave", 36, 32);
+      text(p, "PRÁCTICA DE UKE", 53, 29, gold, "left", 2);
+      text(p, "LA OLA", 27, 49, ivory, "left", 2, 1, 2);
+      box(28, 74, 164, 1, "#965653");
+      text(p, "Sigue la luz con la flecha.", 27, 88, ivory);
+      text(p, "Si baja, mantén también", 27, 102, ivory);
+      text(p, "Espacio hasta volver a pisar.", 27, 116, ivory);
+      text(p, "En pantalla, mantén Ukemi.", 27, 134, gold);
+      items.forEach((_, i) => row(i, 27, 159 + i * 27, 155, 25));
+      const note =
+        data.school === null
+          ? "Completa los 6 faroles para"
+          : "Escuela " +
+            data.school +
+            "/6    ·    Libre " +
+            (data.free ?? 0) +
+            "/8";
+      text(p, note, 28, 250, soft);
+      if (data.school === null) text(p, "abrir la ronda libre.", 28, 262, soft);
+      const tag = demo.lower
+        ? demo.along > 0
+          ? "MAE UKEMI"
+          : "USHIRO UKEMI"
+        : "PASO CORTO";
+      box(267, 45, 158, 29, "#18132aeb");
+      text(p, "EJEMPLO", 346, 49, gold, "center", 2);
+      text(p, tag, 346, 61, ivory, "center", 1, 1);
+      const arrow = demo.flow === 1 ? "→" : "←";
+      const cue =
+        demo.phase === "roll"
+          ? demo.aligned
+            ? "Soltar"
+            : "Mantener"
+          : demo.phase === "lead" && demo.ready
+            ? arrow + (demo.lower ? " + Espacio" : " Paso")
+            : demo.phase === "lit" || demo.phase === "rise"
+              ? "Recuperar la postura"
+              : "Observar";
+      text(p, cue, 347, 250, gold, "center", 1, 1);
+      text(
+        p,
+        "Ejercicio de juego. Practica en el dojo.",
+        347,
+        269,
+        soft,
+        "center",
+      );
+      return buttons;
+    }
     if (screen === "farewell") {
       farewell(p, app);
       hit("summary", 0, 0, 512, 288);
@@ -3606,7 +4852,14 @@ Maai.paint = (() => {
       box(256 - w / 2, 47, w, 1, c);
       text(p, tip, 256, 57, c, "center");
       // Mark the measured range on the boards, anchored to the body at that instant.
-      if (f.phase !== "turn") {
+      if (f.wave) {
+        if (f.phase === "lead" && f.ready) {
+          const x = f.player,
+            dx = f.flow;
+          line(x, 234, x + dx * 27, 234, mint, 2);
+          icon(p, dx === 1 ? "right" : "left", x + dx * 27, 234, mint);
+        }
+      } else if (f.phase !== "turn") {
         const x = f.isUke ? f.target : f.pool;
         const r = f.isUke ? 13 : g.chapter.radius;
         oval(x, 224, r, 6, "#ffcf756d");
@@ -3638,7 +4891,15 @@ Maai.paint = (() => {
         len = 309;
       text(
         p,
-        f.isUke ? "CONTACTO" : f.phase === "turn" ? "GIRO" : "ENTRADA",
+        f.wave
+          ? f.phase === "roll" || f.phase === "rise"
+            ? "APOYO"
+            : "RECEPCIÓN"
+          : f.isUke
+            ? "CONTACTO"
+            : f.phase === "turn"
+              ? "GIRO"
+              : "ENTRADA",
         x,
         253,
         soft,
@@ -3746,7 +5007,7 @@ Maai.paint = (() => {
       }
     }
     Maai.actors.draw(p, inGame ? g : null, wind);
-    Maai.bay.leaves(p, wind);
+    if (!inGame || !g.wave) Maai.bay.leaves(p, wind);
     if (screen === "home") {
       grad(
         0,
@@ -3757,7 +5018,7 @@ Maai.paint = (() => {
         true,
       );
       title(p, 27, 42);
-      for (let i = 0; i < items.length; i++) row(i, 46, 127 + 25 * i, 151, 23);
+      for (let i = 0; i < items.length; i++) row(i, 46, 117 + 22 * i, 164, 21);
       keys(35, 262, "↑ ↓", "Elegir");
       keys(114, 262, "Enter", "Confirmar");
       music(app.fullscreen ? 463 : 492, 20);
@@ -3818,7 +5079,11 @@ Maai.paint = (() => {
       }
       music(462, 19);
       tile("pause", "pause", 492, 19);
-      if (g.phase === "approach" || g.phase === "invite") {
+      if (
+        g.phase === "approach" ||
+        g.phase === "invite" ||
+        (g.wave && g.phase === "listen")
+      ) {
         let x = g.player;
         poly(ink, x - 6, 130, x + 6, 130, x, 138);
         poly("#ff5133", x - 4, 131, x + 4, 131, x, 136);
@@ -3867,6 +5132,58 @@ Maai.paint = (() => {
       }
       const inactive = g.phase === "lit" || g.phase === "return";
       if (inactive) ctx.globalAlpha = 0.54;
+      if (g.wave && g.phase !== "miss") {
+        const hold = g.phase === "roll";
+        const value = hold
+          ? !app.holding
+            ? "SEGUIR"
+            : g.aligned && g.hints
+              ? "SOLTAR"
+              : "MANTÉN"
+          : "UKEMI";
+        for (const d of [-1, 1]) {
+          const id = d === -1 ? "left" : "right",
+            x = d < 0 ? 24 : 373;
+          const indicate = g.ready && g.hints && g.flow === d;
+          const selected = (hold && g.flow === d) || (indicate && g.lower);
+          brush(p, x, 250, 115, 33, selected || hover === "roll-" + id);
+          icon(p, id, x + (d === -1 ? 17 : 96), 266, selected ? ivory : gold);
+          text(
+            p,
+            hold && !selected ? "UKEMI" : value,
+            x + 57 - 9 * d,
+            263,
+            ivory,
+            "center",
+            2,
+            1,
+          );
+          hit("roll-" + id, x - 6, 246, 127, 42);
+          const a = d < 0 ? 160 : 263;
+          brush(
+            p,
+            a,
+            250,
+            89,
+            33,
+            (!hold && (app.axis === d || (indicate && !g.lower))) ||
+              hover === id,
+          );
+          text(
+            p,
+            d === -1 ? "← PASO" : "PASO →",
+            a + 44,
+            263,
+            ivory,
+            "center",
+            1,
+            1,
+          );
+          hit(id, a - 5, 246, 99, 42);
+        }
+        ctx.globalAlpha = 1;
+        return buttons;
+      }
       if (g.isUke && g.phase !== "miss") {
         tile("left", "left", 79, 266, app.axis === -1, 18);
         tile("right", "right", 433, 266, app.axis === 1, 18);
@@ -3997,18 +5314,24 @@ Maai.paint = (() => {
       row(2, 178, 225, 156);
     } else if (screen === "result") {
       const last = g.index === chapters.length - 1;
-      const note = g.isUke
-        ? "Uke  ·  Récord de grullas " + data.echo + " / " + g.total
-        : g.duet
-          ? "Pausa e impulso  ·  Récord de grullas " +
-            data.duet +
-            " / " +
-            g.total
-          : [
-              "La distancia cambia con cada paso.",
-              "Entrar también es tomar la iniciativa.",
-              "La última luz ya flota en la bahía.",
-            ][g.index];
+      const note = g.wave
+        ? (g.free ? "Ronda libre" : "Escuela") +
+          "  ·  Récord de grullas " +
+          data[g.free ? "free" : "school"] +
+          " / " +
+          g.total
+        : g.isUke
+          ? "Uke  ·  Récord de grullas " + data.echo + " / " + g.total
+          : g.duet
+            ? "Pausa e impulso  ·  Récord de grullas " +
+              data.duet +
+              " / " +
+              g.total
+            : [
+                "La distancia cambia con cada paso.",
+                "Entrar también es tomar la iniciativa.",
+                "La última luz ya flota en la bahía.",
+              ][g.index];
       panel(last ? "Entre mareas" : g.chapter.name, note, 23, 267, 340);
       for (let i = 0; i < g.total; i++)
         Maai.bay.lantern(
@@ -4196,6 +5519,15 @@ Maai.instrument = function () {
         surf(0.24, 630, 0.87, 0.15);
         note(-12, 0.14, 0.53);
         break;
+      case "roll":
+        surf(0.18, 780, 0.94, 0.32);
+        note(-5, 0.076, 0.7);
+        break;
+      case "land":
+        surf(0.11, 175, 0.28, 0.018);
+        note(-17, 0.13, 0.34);
+        pluck(12, 0.46, 0.025);
+        break;
       case "miss":
         surf(0.12, 128, 0.5, 0.03);
         note(-17, 0.17, 0.46);
@@ -4275,6 +5607,10 @@ Maai.instrument = function () {
     if (app.screen === "duet")
       label =
         "Dos aguas. Pisa pronto el aro para que tu pareja frene o espera fuera hasta que acelere. Prueba los dos ritmos. " +
+        label;
+    if (app.screen === "wave")
+      label =
+        "La ola. Sigue la luz con la flecha. Si baja, mantén también Espacio y suelta cuando vuelvas a apoyar los pies. " +
         label;
     if (app.screen === "review")
       label = "Repetición. " + Maai.replay.read(app.review.current)[0];
@@ -4404,7 +5740,10 @@ Maai.instrument = function () {
       scrubbing = event.pointerId;
       return scrub(event);
     }
-    if (app.screen === "play" && ["left", "right", "action"].includes(id)) {
+    if (
+      app.screen === "play" &&
+      ["left", "right", "action", "roll-left", "roll-right"].includes(id)
+    ) {
       canvas.setPointerCapture(event.pointerId);
       sounds.start(app.data.sound);
       app.down("p" + event.pointerId, id);

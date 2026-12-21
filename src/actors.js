@@ -14,14 +14,14 @@ Maai.actors = (() => {
   ];
   const hair = ["#191326", "#363046", "#51405a", "#b36951"];
   const silver = ["#393040", "#766676", "#ad9da1", "#f6d2a4"];
-  function face(p, partner, x, y, t, back, tilt) {
+  function face(p, partner, x, y, t, back, tilt, tie = true) {
     const { box, poly, line, oval, ctx } = p;
     const h = partner ? silver : hair;
     ctx.save();
     ctx.translate(round(x), round(y + tilt));
     if (!partner) {
       // The red tie and two loose ends make the lead easy to find mid-turn.
-      for (let i = 0; i < 2; i++) {
+      for (let i = 0; tie && i < 2; i++) {
         let px = -9,
           py = -2;
         for (let j = 1; j <= 9; j++) {
@@ -638,6 +638,7 @@ Maai.actors = (() => {
     }
   }
   function draw(p, g, t) {
+    if (g?.wave) return Maai.ukemi.draw(p, g, t);
     if (g?.isUke) return echo(p, g, t);
     const { oval, glow, sparkle, ctx, line } = p;
     const phase = g?.phase,
@@ -718,5 +719,5 @@ Maai.actors = (() => {
       sparkle(hand.x, hand.y, "#fffada", 2);
     }
   }
-  return { draw, body };
+  return { draw, body, face };
 })();

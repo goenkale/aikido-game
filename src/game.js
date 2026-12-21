@@ -69,6 +69,28 @@ Maai.game = (() => {
       ],
       tip: "Cinco tramos. Usa solo las flechas para moverte.",
     },
+    {
+      head: "Ukemi",
+      sub: "Recibir y volver a estar presente",
+      body: [
+        "En La ola juegas como uke. Sigue la luz.",
+        "Si queda alta, basta con dar un paso.",
+        "Si baja, mantén la flecha y Espacio.",
+        "Suelta Espacio al volver a apoyar los pies.",
+      ],
+      tip: "La luz es una pista del juego. Practica en el dojo.",
+    },
+    {
+      head: "Mae y ushiro",
+      sub: "La dirección depende de tu postura",
+      body: [
+        "Mae va hacia delante. Tras la rodada",
+        "vuelves a mirar a tu pareja desde el otro lado.",
+        "Ushiro va hacia atrás. Te incorporas",
+        "en el mismo lado del tatami.",
+      ],
+      tip: "Estas escenas no son una guía para aprender a caer.",
+    },
   ];
   function progress() {
     return {
@@ -77,6 +99,8 @@ Maai.game = (() => {
       chains: [0, 0, 0],
       echo: 0,
       duet: null,
+      school: null,
+      free: null,
       mirror: false,
       sound: true,
       guide: true,
@@ -101,6 +125,12 @@ Maai.game = (() => {
         raw.duet <= duet.steps.length
       )
         data.duet = raw.duet;
+      for (const [k, limit] of [
+        ["school", 6],
+        ["free", 8],
+      ])
+        if (Number.isInteger(raw[k]) && raw[k] >= 0 && raw[k] <= limit)
+          data[k] = raw[k];
       for (let k of ["sound", "guide", "slow", "calm", "mirror"])
         if (typeof raw[k] === "boolean") data[k] = raw[k];
       if (
@@ -162,8 +192,20 @@ Maai.game = (() => {
             ],
             ["chapters", "Capítulos", "gate"],
             ["echo", "El eco · Uke", "crane"],
+            ["wave", "La ola · Ukemi", "wave"],
             ["book", "Cuaderno", "book"],
             ["options", "Ajustes", "gear"],
+          ];
+        case "wave":
+          return [
+            ["school", "Aprender", "play"],
+            [
+              "free",
+              "Ola libre",
+              d.school === null ? "lock" : "wave",
+              d.school === null,
+            ],
+            ["back", "Volver", "back"],
           ];
         case "chapters":
           return [
@@ -214,6 +256,12 @@ Maai.game = (() => {
         case "farewell":
           return [["summary", "Ver resultado"]];
         case "result":
+          if (this.level.wave)
+            return [
+              ["free", this.level.free ? "Otra ronda" : "Ola libre", "wave"],
+              ["other", "Cambiar de lado", "play"],
+              ["home", "Portada", "back"],
+            ];
           if (this.level.duet)
             return [
               ["retry", "Repetir", "play"],
@@ -258,6 +306,8 @@ Maai.game = (() => {
       }
     }
     go(screen, selected = 0) {
+      if (this.screen === "play" && this.level?.wave) this.level.pending = 0;
+      if (screen === "home") this.level = null;
       this.controls.clear();
       this.hover = "";
       this.screen = screen;
@@ -284,6 +334,34 @@ Maai.game = (() => {
       this.go("play");
       this.sound("bell");
     }
+    wave(free = false, side = 1, steps = null) {
+      if (free && this.data.school === null) return;
+      this.level = new Maai.wave.Wave(this.data, free, side);
+      if (steps) {
+        this.level.steps = steps;
+        this.level.begin();
+      }
+      this.demo = null;
+      this.newRecording();
+      this.go("play");
+      this.sound("bell");
+    }
+    resetDemo() {
+      this.demo = new Maai.wave.Wave({ guide: true });
+      this.demo.steps = Maai.wave.SCHOOL.slice(0, 3);
+    }
+    demonstrate(dt) {
+      const g = this.demo;
+      while (dt > 1e-9) {
+        const step = Math.min(1 / 120, dt);
+        if (g.ready && g.lower && g.lead >= 0.68) g.press(g.flow);
+        if (g.phase === "roll" && g.roll >= 0.9) g.release();
+        g.tick(step, g.ready ? g.flow : 0);
+        dt -= step;
+      }
+      g.events.length = 0;
+      if (g.finished) this.resetDemo();
+    }
     newRecording() {
       this.recording = new Maai.replay.Recorder();
       this.recording.record(this.level, 0);
@@ -309,9 +387,11 @@ Maai.game = (() => {
     down(key, id) {
       if (this.screen !== "play" || this.controls.has(key)) return;
       const held = this.holding;
+      const combined = id === "roll-left" ? -1 : id === "roll-right" ? 1 : 0;
+      if (combined) id = "action";
       this.controls.set(key, id);
       if (id === "action" && !held) {
-        this.level.press();
+        this.level.press(combined || this.axis);
         this.recording.record(this.level, 0);
       }
     }
@@ -368,6 +448,11 @@ Maai.game = (() => {
         if (this.screen === "play") return this.pause();
         if (this.screen === "paused") return this.activate("resume");
         if (this.screen === "home") return;
+        if (this.screen === "wave") {
+          this.demo = null;
+          this.go("home", 3);
+          return;
+        }
         if (this.screen === "duet") return this.activate("chapters");
         if (["book", "options"].includes(this.screen))
           this.go(this.previous, this.lastSelection);
@@ -382,6 +467,14 @@ Maai.game = (() => {
         }
         if (id === "sound") this.play(d.sound ? "unmute" : "mute");
       } else if (id === "echo") return this.echo();
+      else if (id === "wave") {
+        this.resetDemo();
+        this.go("wave");
+      } else if (id === "school") return this.wave();
+      else if (id === "free")
+        return this.wave(true, g?.wave ? -g.startSide : 1);
+      else if (id === "other" && g?.wave)
+        return this.wave(g.free, -g.startSide, g.steps);
       else if (id === "duet" && d.cleared === chapters.length) this.go("duet");
       else if (id === "pair" && this.screen === "duet")
         return this.start("duet");
@@ -391,16 +484,18 @@ Maai.game = (() => {
       else if (id === "home") {
         this.level = null;
         this.go("home");
-      } else if (id === "retry")
+      } else if (id === "retry") {
+        if (g.wave) return this.wave(g.free, g.startSide, g.steps);
         return g.isUke ? this.echo(g.dir) : this.start(g.index);
-      else if (id === "continue") return this.start(g.index + 1);
+      } else if (id === "continue") return this.start(g.index + 1);
       else if (id === "resume") {
         // A paused held entry waits for a new press, never a phantom release.
         this.go("play");
       } else if (id === "book" || id === "options") {
         this.previous = this.screen;
         this.lastSelection = this.selected;
-        this.page = 0;
+        this.page =
+          id === "book" && this.screen === "paused" && g?.wave ? 6 : 0;
         this.go(id, id === "book" ? 1 : 0);
       } else if (id === "prev" || id === "next")
         this.page =
@@ -426,9 +521,13 @@ Maai.game = (() => {
         if (this.finale >= 7.5) this.go("result");
         return;
       }
+      if (this.screen === "wave") {
+        this.demonstrate(dt * (this.data.calm ? 0.57 : 0.93));
+        return;
+      }
       if (this.screen !== "play") return;
       const g = this.level;
-      if (g.phase === "turn" && !this.holding) return;
+      if ((g.phase === "turn" || g.phase === "roll") && !this.holding) return;
       const ready = g.ready,
         aligned = g.aligned;
       while (dt > 1e-9) {
@@ -447,11 +546,20 @@ Maai.game = (() => {
           this.sound(event === "miss" && g.repeated ? "select" : event);
         if (event === "brake" || event === "surge") this.sound(event);
         if (event === "follow") this.sound("near");
+        if (
+          event === "roll" ||
+          event === "land" ||
+          (event === "cue" && g.hints)
+        )
+          this.sound(event === "cue" ? (g.lower ? "surge" : "near") : event);
       }
       if (g.finished) {
         const i = g.index,
           d = this.data;
-        if (g.isUke) {
+        if (g.wave) {
+          const record = g.free ? "free" : "school";
+          d[record] = Math.max(d[record] ?? 0, g.cranes);
+        } else if (g.isUke) {
           d.echo = Math.max(d.echo, g.cranes);
           d.mirror = g.dir > 0;
         } else if (g.duet) {
