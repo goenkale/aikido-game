@@ -18,6 +18,12 @@ Queremos que alguien que desconoce las palabras japonesas encuentre primero una 
 
 También se valoraron un rompecabezas de trayectorias por turnos y un juego de dibujar espirales con el puntero. El primero permitía planificar muy bien pero perdía el ritmo del compañero. El segundo premiaba la precisión al copiar una forma incluso sin mirarlo. La escena elegida permite comprobar a pequeña escala si el jugador aprende a mirar a otra persona.
 
+### Dos aguas y la iniciativa
+
+La marcha de la pareja en la campaña se puede memorizar. En la práctica que se abre al final se puede probar qué pasa al cambiar de decisión desde la misma posición inicial. Dentro de cada par se invierten los lados y se conservan la distancia y la marcha de partida. Si llegas pronto al aro, la pareja hace una pausa. Si aún no lo has pisado cuando la pareja alcanza su punto de decisión, acelera. El segundo par tiene un paso inicial más rápido. Se conserva la racha cuando el giro es correcto pero se repite el ritmo anterior.
+
+La repetición permite detenerse justo cuando cambia el paso y volver unos fotogramas para ver dónde estaban los dos. En una prueba con personas, observar si cambian deliberadamente el segundo encuentro y si explican qué hizo reaccionar a la pareja. Esta relación es una regla ficticia de la escena.
+
 ### Referencias de diseño
 
 - [Into the Breach, Subset Games](https://subsetgames.com/itb.html). Anticipar la intención ajena da al jugador una decisión antes de que ocurra el encuentro. Aquí interesa insinuarla con la postura en movimiento.

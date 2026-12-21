@@ -67,3 +67,39 @@ test("Practice and campaign recordings have independent roles", () => {
   game.activate("start");
   assert(!game.canReview);
 });
+
+test("The review shortcut finds the entry or release and leaves the attempt untouched", () => {
+  for (const turn of [false, true]) {
+    const game = new Game();
+    game.data.guide = false;
+    game.activate("start");
+    game.tick(3.75);
+    if (turn) game.down("hand", "action");
+    game.tick(1.7);
+    assert.equal(game.level.error, turn ? "long" : "late");
+    const active = JSON.stringify(game.level);
+    game.activate("watch");
+    game.activate("focus");
+    assert(!game.review.running);
+    assert.equal(game.review.focus.label, turn ? "Giro" : "Entrada");
+    assert.equal(Maai.replay.read(game.review.current)[1], true);
+    const frame = game.review.cursor;
+    game.tick(2);
+    assert.equal(game.review.cursor, frame);
+    game.activate("left");
+    assert.equal(Maai.replay.read(game.review.current)[1], false);
+    game.activate("back");
+    assert.equal(JSON.stringify(game.level), active);
+  }
+});
+
+test("An early attempt stops at its actual end without inventing a valid opportunity", () => {
+  const game = new Game();
+  game.activate("start");
+  game.down("hand", "action");
+  game.activate("watch");
+  game.activate("focus");
+  assert.equal(game.review.focus.label, "Último instante");
+  assert.equal(game.review.progress, 1);
+  assert.equal(game.review.current.error, "early");
+});

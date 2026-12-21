@@ -17,6 +17,9 @@ Maai.paint = (() => {
   const { pages } = Maai.game;
   const { sin, cos, PI, round, max, abs } = Math;
   const mint = "#98f3cb";
+  function precedingLights(n) {
+    return chapters.slice(0, n).reduce((sum, c) => sum + c.steps.length, 0);
+  }
   function farewell(p, app) {
     const { ctx, grad, glow, poly, line, sparkle } = p;
     const { wind, data, finale: t, level: g } = app;
@@ -62,6 +65,11 @@ Maai.paint = (() => {
   function failure(g) {
     return (g.isUke ? Maai.echo.errors : messages)[g.error];
   }
+  function invitation(g) {
+    if (g.required === "brake") return "Pisa el aro pronto para que frene.";
+    if (g.required === "surge") return "Espera fuera hasta que acelere.";
+    return "Elige cuándo avanzar al aro.";
+  }
   function prompt(g, held) {
     if (g.isUke) {
       const arrow = (direction) => (direction < 0 ? "←" : "→");
@@ -87,11 +95,22 @@ Maai.paint = (() => {
       return on ? "Mantén y acompaña el giro." : "Suelta al completar el giro.";
     }
     if (g.phase === "approach") {
+      if (g.duet && !g.response && !(g.arrived && !g.placed))
+        return g.arrived && g.placed
+          ? "Ya estás en el aro. Observa su paso."
+          : invitation(g);
+      if (g.response === "surge" && !g.placed)
+        return g.player > g.pool
+          ? "←  Tu pareja acelera. Ve al aro."
+          : "Tu pareja acelera. Ve al aro.  →";
       if (!g.placed)
         return g.player > g.pool
           ? "←  Camina hasta el aro de luz."
           : "Camina hasta el aro de luz.  →";
       if (on && g.ready) return "Mantén Espacio para entrar.";
+      if (g.response === "brake" && !g.speed)
+        return "Has llegado pronto. Tu pareja frena.";
+      if (g.response === "surge") return "Tu pareja acelera. Elige la entrada.";
       if (g.assisted && g.done === 0 && g.index === 0)
         return "Vas de blanco. Espera a que se acerque.";
       if (!g.speed) return "Ha frenado. Observa sus pies.";
@@ -99,9 +118,20 @@ Maai.paint = (() => {
         return "Ahora sin pausa. Entra cuando se acerque.";
       return on ? "Deja que se acerque." : "Elige el momento de entrar.";
     }
+    if (g.phase === "lit" && g.duet)
+      return (
+        (g.response === "brake" ? "Pausa" : "Impulso") +
+        (g.perfect ? "  ·  Grulla de luz" : "  ·  Farol encendido")
+      );
     if (g.phase === "lit")
       return g.perfect ? "¡Una grulla de luz!" : "Farol encendido";
-    if (g.phase === "return") return "Cambio de lado";
+    if (g.phase === "return") {
+      if (g.required === "brake")
+        return "Cambio de lado. Busca ahora la pausa.";
+      if (g.required === "surge")
+        return "Cambio de lado. Busca ahora el impulso.";
+      return "Cambio de lado";
+    }
     return "";
   }
   function draw(p, app) {
@@ -182,11 +212,23 @@ Maai.paint = (() => {
         f = replay.current;
       const [tip, good] = Maai.replay.read(f);
       const actorTime = replay.cursor / Maai.replay.RATE;
-      Maai.bay.draw(p, f.light, actorTime, f.done);
+      Maai.bay.draw(
+        p,
+        f.light,
+        actorTime,
+        f.done + (g.isUke || g.duet ? 0 : precedingLights(g.index)),
+      );
       box(0, 0, 512, 288, "#1915323b");
       grad(0, 0, 512, 50, ["#100d23ef", "#161221aa", "#100d2300"]);
       text(p, "REPETICIÓN", 17, 15, ivory, "left", 1, 1);
       text(p, "Cámara lenta", 111, 15, gold);
+      const focus = replay.focus;
+      const highlight =
+        hover === "focus" || (!replay.running && replay.cursor === focus.index);
+      box(224, 6, 148, 25, highlight ? "#27504c" : "#16142de6");
+      diamond(p, 236, 18, mint, 3);
+      keys(246, 11, "C", focus.label);
+      hit("focus", 218, 1, 160, 37);
       text(p, "Esc  Volver", 490, 15, soft, "right");
       const w = width(tip) + 30,
         c = good ? mint : gold;
@@ -236,16 +278,19 @@ Maai.paint = (() => {
       for (let i = 0; i < replay.frames.length; i++) {
         const frame = replay.frames[i];
         const ok = Maai.replay.read(frame)[1];
-        const a = x + (len * i) / replay.frames.length;
+        const a = x + (len * i) / (replay.frames.length - 1);
         box(
           a,
           y - 2,
-          Math.ceil(len / replay.frames.length) + 1,
+          i === replay.frames.length - 1
+            ? 1
+            : Math.ceil(len / (replay.frames.length - 1)) + 1,
           ok ? 5 : 3,
           ok ? mint : "#896468",
         );
         if (i > 0 && frame.phase !== replay.frames[i - 1].phase)
           box(a, y - 6, 1, 13, ivory);
+        if (i === focus.index) diamond(p, a, y - 8, mint, 3);
       }
       diamond(p, x + len * replay.progress, y, gold, 5);
       hit("seek", x - 3, 252, len + 6, 32);
@@ -257,14 +302,15 @@ Maai.paint = (() => {
         (["book", "options"].includes(screen) && app.previous === "paused"));
     Maai.bay.draw(
       p,
-      inGame ? g.light : 0,
+      inGame ? g.light : screen === "duet" ? Maai.tide.duet.light : 0,
       wind,
       inGame
-        ? g.isUke
+        ? g.isUke || g.duet
           ? g.done
-          : g.done +
-            chapters.slice(0, g.index).reduce((a, c) => a + c.steps.length, 0)
-        : data.cleared * 4,
+          : g.done + precedingLights(g.index)
+        : screen === "duet"
+          ? 0
+          : precedingLights(data.cleared),
     );
     if (screen === "play") {
       grad(0, 0, 512, 58, ["#100d23ef", "#1a13289a", "#21132800"]);
@@ -306,7 +352,7 @@ Maai.paint = (() => {
           const x1 = g.player + d * 27;
           for (let j = 0; j < 3; j++) {
             const a = x1 + j * d * 8 + d * sin(t * 6) * 2;
-            if ((x - a) * d > 7)
+            if ((x - a) * d > r + 4)
               icon(p, d > 0 ? "right" : "left", a, 223, gold);
           }
         }
@@ -347,20 +393,23 @@ Maai.paint = (() => {
       music(app.fullscreen ? 463 : 492, 20);
       if (app.fullscreen) tile("full", "full", 492, 20);
     } else if (screen === "play") {
-      text(
-        p,
-        g.isUke ? "UKE" : "0" + (g.index + 1),
-        12,
-        16,
-        gold,
-        "left",
-        1,
-        1,
-      );
+      if (g.duet) icon(p, "gate", 21, 19, gold);
+      else
+        text(
+          p,
+          g.isUke ? "UKE" : "0" + (g.index + 1),
+          12,
+          16,
+          gold,
+          "left",
+          1,
+          1,
+        );
       diamond(p, 39, 19, gold, 2);
       text(p, g.chapter.name.toUpperCase(), 49, 16, ivory, "left", 1, 1);
       for (let i = 0; i < g.total; i++) {
         let x = 256 + (i - (g.total - 1) * 0.5) * 17;
+        if (g.duet) x += i < 2 ? -6 : 6;
         if (i < g.done) Maai.bay.lantern(p, x, 19, 0.57);
         else {
           box(x - 3, 12, 7, 14, "#e1ab76");
@@ -371,7 +420,22 @@ Maai.paint = (() => {
       }
       icon(p, "crane", 399, 19, ivory);
       text(p, "× " + g.cranes, 414, 16, ivory);
-      if (
+      if (g.duet && g.phase === "approach") {
+        const label = g.response
+          ? g.response === "brake"
+            ? "Pausa"
+            : "Impulso"
+          : !g.required
+            ? g.done === 0
+              ? "Primer par"
+              : "Segundo par"
+            : g.required === "brake"
+              ? "Falta la pausa"
+              : "Falta el impulso";
+        const w = width(label) + 18;
+        box(256 - w / 2, 30, w, 13, "#10152be8");
+        text(p, label, 256, 33, gold, "center");
+      } else if (
         g.guide &&
         g.done === 0 &&
         g.retries === 0 &&
@@ -412,8 +476,17 @@ Maai.paint = (() => {
         const [title, tip] = failure(g);
         const w = width(tip) + 30;
         box(256 - w / 2, 47, w, 44, "#191226f5");
-        box(256 - w / 2, 47, w, 1, red);
-        text(p, title.toUpperCase(), 256, 56, "#ffab72", "center", 2, 1);
+        box(256 - w / 2, 47, w, 1, g.repeated ? gold : red);
+        text(
+          p,
+          title.toUpperCase(),
+          256,
+          56,
+          g.repeated ? gold : "#ffab72",
+          "center",
+          2,
+          1,
+        );
         text(p, tip, 256, 74, ivory, "center");
       } else if (message) {
         const w = width(message) + 34;
@@ -461,17 +534,47 @@ Maai.paint = (() => {
       ctx.globalAlpha = 1;
     } else if (screen === "chapters") {
       panel("Capítulos", "Récord de grullas por capítulo", 22, 267);
-      for (let i = 0; i < chapters.length; i++) {
-        const y = 86 + i * 40;
+      const count = items.length - 1;
+      for (let i = 0; i < count; i++) {
+        const y = count > chapters.length ? 81 + i * 33 : 86 + i * 40;
         row(i, 128, y, 191, 26);
         const c = chapters[i];
         let unlocked = i <= data.cleared;
-        if (unlocked) {
+        if (!c && data.duet === null)
+          text(p, "NUEVO", 370, y + 10, mint, "center", 1);
+        else if (unlocked) {
           icon(p, "crane", 350, y + 13, ivory);
-          text(p, data.cranes[i] + "/" + c.steps.length, 369, y + 10, gold);
+          const record = c ? data.cranes[i] : data.duet;
+          text(
+            p,
+            record + "/" + (c || Maai.tide.duet).steps.length,
+            369,
+            y + 10,
+            gold,
+          );
         }
       }
-      row(3, 176, 224, 160);
+      row(count, 176, 224, 160);
+    } else if (screen === "duet") {
+      panel("Dos aguas", "Dos ritmos para cada par de faroles", 22, 267, 352);
+      for (const [x, label, action] of [
+        [179, "PAUSA", "Pisa pronto el aro"],
+        [333, "IMPULSO", "Espera a que acelere"],
+      ]) {
+        Maai.bay.lantern(p, x, 101, 0.86);
+        text(p, label, x, 124, gold, "center", 2, 1);
+        text(p, action, x, 139, ivory, "center");
+      }
+      text(
+        p,
+        "Prueba ambos ritmos en el orden que elijas.",
+        256,
+        161,
+        soft,
+        "center",
+      );
+      row(0, 170, 190, 172);
+      row(1, 170, 219, 172);
     } else if (screen === "paused") {
       panel(
         "Pausa",
@@ -526,11 +629,16 @@ Maai.paint = (() => {
       const last = g.index === chapters.length - 1;
       const note = g.isUke
         ? "Uke  ·  Récord de grullas " + data.echo + " / " + g.total
-        : [
-            "La distancia cambia con cada paso.",
-            "Entrar también es tomar la iniciativa.",
-            "La última luz ya flota en la bahía.",
-          ][g.index];
+        : g.duet
+          ? "Pausa e impulso  ·  Récord de grullas " +
+            data.duet +
+            " / " +
+            g.total
+          : [
+              "La distancia cambia con cada paso.",
+              "Entrar también es tomar la iniciativa.",
+              "La última luz ya flota en la bahía.",
+            ][g.index];
       panel(last ? "Entre mareas" : g.chapter.name, note, 23, 267, 340);
       for (let i = 0; i < g.total; i++)
         Maai.bay.lantern(
@@ -542,7 +650,8 @@ Maai.paint = (() => {
       text(
         p,
         g.cranes +
-          " grullas  ·  Mejor racha " +
+          (g.cranes === 1 ? " grulla" : " grullas") +
+          "  ·  Mejor racha " +
           g.longest +
           "  ·  Fallos " +
           g.errors,

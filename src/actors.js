@@ -693,7 +693,7 @@ Maai.actors = (() => {
       partner: true,
       t,
       walk: travel * 0.14,
-      reach: meet ? reach : moving ? 0.43 : 0,
+      reach: meet ? reach : moving ? (g.response === "surge" ? 0.94 : 0.43) : 0,
       hand,
       step: moving || reset ? 1 : 0,
       bow,

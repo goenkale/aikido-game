@@ -25,6 +25,7 @@ Maai.replay = (() => {
     "assisted",
     "ready",
     "waitForFeet",
+    "response",
     "placed",
     "near",
     "aligned",
@@ -81,9 +82,31 @@ Maai.replay = (() => {
       }
     }
   }
+  // Pick a frame that was actually recorded, including an early attempt
+  // where the player never reached a valid entry or release window.
+  function focusPoint(frames) {
+    const change = frames.findIndex((f) => f.response);
+    if (change >= 0) return { index: change, label: "Cambio de ritmo" };
+    const last = frames.at(-1);
+    if (last.isUke) {
+      const contact = frames.findLastIndex(
+        (f, i) =>
+          i > 0 && f.phase === "follow" && f.stable !== frames[i - 1].stable,
+      );
+      if (contact >= 0) return { index: contact, label: "Contacto" };
+    } else if (last.phase === "turn") {
+      const turn = frames.findIndex((f) => f.phase === "turn" && f.aligned);
+      if (turn >= 0) return { index: turn, label: "Giro" };
+    } else {
+      const entry = frames.findIndex((f) => f.ready);
+      if (entry >= 0) return { index: entry, label: "Entrada" };
+    }
+    return { index: frames.length - 1, label: "Último instante" };
+  }
   class Replay {
     constructor(frames) {
       this.frames = frames;
+      this.focus = focusPoint(frames);
       this.cursor = 0;
       this.running = true;
     }
@@ -105,6 +128,10 @@ Maai.replay = (() => {
         this.frames.length - 1,
       );
     }
+    jump() {
+      this.running = false;
+      this.cursor = this.focus.index;
+    }
     toggle() {
       if (this.progress === 1) this.cursor = 0;
       this.running = !this.running;
@@ -125,6 +152,10 @@ Maai.replay = (() => {
         : ["Queda poco espacio. Cede terreno.", false];
     }
     if (f.phase === "approach") {
+      if (f.response === "brake" && !f.speed)
+        return ["Pisaste pronto el aro. Uke frena.", false];
+      if (f.response === "surge" && !f.placed)
+        return ["Esperaste fuera. Uke acelera.", false];
       if (!f.placed) return ["Tus pies están fuera del aro.", false];
       if (f.gap > REACH && !f.near)
         return ["Todavía hay demasiada distancia.", false];

@@ -134,6 +134,9 @@ label(/grulla/);
 shot("lit");
 key("KeyR");
 label(/Repetición/);
+key("KeyC");
+label(/Puedes soltar/);
+shot("focus");
 touch(481, 269);
 lift();
 tick();
@@ -200,12 +203,26 @@ function positions() {
   assert(counts[0] && counts[1], "Both figures must remain visible");
   return sums.map((x, i) => x / counts[i]);
 }
-function cross(direction) {
+function cross(direction, rhythm = "", endCue = /encendido|grulla/) {
   const keyName = direction === 1 ? "ArrowRight" : "ArrowLeft";
+  if (rhythm === "surge") {
+    until(/Tu pareja acelera/);
+    shot("surge");
+  }
   down(keyName);
-  for (let i = 0; i < 35 && /Camina/.test(status.textContent); i++) tick();
+  for (
+    let i = 0;
+    i < 35 &&
+    /Camina|avanzar al aro|Pisa el aro|Ve al aro/.test(status.textContent);
+    i++
+  )
+    tick();
   tick(3);
   up(keyName);
+  if (rhythm === "brake") {
+    until(/Tu pareja frena/);
+    shot("brake");
+  }
   for (let i = 0; i < 120; i++) {
     const [white, teal] = positions();
     if (Math.abs(teal - white) < 95) break;
@@ -220,7 +237,7 @@ function cross(direction) {
   }
   up("Space");
   tick();
-  label(/encendido|grulla/);
+  label(endCue);
 }
 for (const n of [5, 6]) {
   for (let i = 0; i < n; i++) {
@@ -238,6 +255,48 @@ for (const n of [5, 6]) {
 label(/Portada/);
 shot("ending");
 assert.equal(JSON.parse([...store.values()][0]).cleared, 3);
+key("ArrowDown");
+key("Enter");
+label(/Dos aguas/);
+shot("pair-intro");
+key("Escape");
+label(/Dos aguas/);
+shot("pair-chapters");
+key("Enter");
+key("Enter");
+label(/cuándo avanzar/);
+shot("pair");
+cross(1, "brake", /Pausa/);
+key("KeyR");
+touch(291, 17);
+lift();
+tick(4);
+label(/Uke frena/);
+shot("pair-review");
+key("Escape");
+until(/Espera fuera/);
+// Deliberately step early once more. A repeated pause teaches how to vary it.
+down("ArrowLeft");
+tick(9);
+up("ArrowLeft");
+until(/Tu pareja frena/);
+until(/momento de entrar/);
+cross(-1, "", /Pausa repetida/);
+shot("pair-repeat");
+key("Space");
+label(/Espera fuera/);
+cross(-1, "surge", /Impulso/);
+until(/cuándo avanzar/);
+cross(1, "surge", /Impulso/);
+until(/Pisa el aro/);
+cross(-1, "brake", /Pausa/);
+until(/Repetir/);
+shot("pair-result");
+const saved = JSON.parse([...store.values()][0]);
+assert.equal(saved.cleared, 3);
+assert(Number.isInteger(saved.duet));
+key("ArrowUp");
+label(/Portada/);
 key("Enter");
 touch(116, 188);
 lift();
@@ -252,6 +311,9 @@ until(/rompió/);
 shot("lost");
 key("KeyR");
 label(/Repetición/);
+key("KeyC");
+label(/Se abre la distancia/);
+shot("echo-focus");
 touch(482, 269);
 lift();
 tick();
@@ -288,5 +350,5 @@ label(/←/);
 const pixels = canvas.getContext("2d").getImageData(0, 0, 512, 288).data;
 assert(new Set(new Uint32Array(pixels.buffer)).size > 500);
 console.log(
-  "Canvas, menús, entradas, pausa, repeticiones, campaña completa y El eco OK",
+  "Canvas, menús, entradas, pausa, repeticiones, campaña completa, Dos aguas y El eco OK",
 );

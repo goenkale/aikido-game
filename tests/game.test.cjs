@@ -68,6 +68,45 @@ test("Locked chapter cannot be selected with arrows or opened directly", () => {
   a.activate("chapter0");
   assert.equal(a.screen, "play");
 });
+test("Dos aguas unlocks from a previous campaign save and preserves all earlier records", () => {
+  const store = memoryStore();
+  const locked = new Game(store);
+  locked.activate("duet");
+  locked.start("duet");
+  assert.equal(locked.screen, "home");
+  store.setItem(
+    SAVE,
+    JSON.stringify({ cleared: 3, cranes: [2, 4, 3], echo: 2 }),
+  );
+  const a = new Game(store);
+  assert.equal(a.data.duet, null);
+  a.activate("chapters");
+  assert.equal(a.items[a.selected][0], "duet");
+  a.activate("duet");
+  a.activate("pair");
+  a.pause();
+  a.activate("retry");
+  assert.equal(a.level.duet, true);
+  for (const response of ["surge", "brake", "brake", "surge"]) {
+    if (response === "surge") until(a, () => !!a.level.response);
+    visit(a);
+    const recorded = a.recording.last.find((f) => f.response);
+    assert.equal(recorded.response, response);
+    assert.match(
+      Maai.replay.read(recorded)[0],
+      response === "surge" ? /acelera/ : /frena/,
+    );
+  }
+  assert.equal(a.screen, "result");
+  const saved = new Game(store).data;
+  assert.deepEqual(saved.cranes, [2, 4, 3]);
+  assert.equal(saved.cleared, 3);
+  assert.equal(saved.echo, 2);
+  assert.equal(saved.duet, 4);
+  a.activate("retry");
+  assert(!a.canReview);
+  assert.equal(a.level.done, 0);
+});
 test("Losing focus during the pivot preserves progress and needs a fresh hold", () => {
   const a = new Game();
   a.activate("start");

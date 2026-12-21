@@ -21,6 +21,8 @@ La secuencia del juego es ficticia. Reduce el encuentro a unas pocas decisiones 
 - [Aikido Journal, Tenkan](https://aikidojournal.com/2011/08/27/tenkan/). La definición admite un pivote al comienzo o durante una técnica. Aquí se encadena después de entrar por claridad de lectura.
 - [George Ledyard, The Role of Ukemi](https://aikidojournal.com/2018/12/10/george-ledyard-the-role-of-ukemi-in-aikido/) y [Ellis Amdur, On Aikido](https://aikidojournal.com/2018/03/25/ellis-amdur-on-aikido/). Dos perspectivas sobre el trabajo activo de uke. El eco traduce la necesidad de estar presente durante toda la interacción en un ajuste continuo del paso. Su intervalo fijo es una regla ficticia. No equivale al ukemi.
 
+En **Dos aguas** la marcha de la pareja depende de cuándo pisa el protagonista un reflejo. Esta relación es un experimento de diseño para observar la iniciativa. No pretende predecir que una persona real vaya a frenar o acelerar ante el mismo movimiento.
+
 ### Preguntas para una sesión con practicantes
 
 ¿Se distingue la iniciativa de limitarse a esperar una señal? ¿El giro parece conectado a la pareja o independiente de ella? ¿Se comprende que la luz marca un objetivo ficticio? Probar con ambos lados y con velocidades nuevas antes de afirmar transferencia. Pendiente de contraste presencial.

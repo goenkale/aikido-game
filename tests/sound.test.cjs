@@ -89,6 +89,8 @@ test("The synth schedules positive frequencies, bounded envelopes and stops its 
       "miss",
       "near",
       "align",
+      "brake",
+      "surge",
       "final",
       "mute",
       "unmute",

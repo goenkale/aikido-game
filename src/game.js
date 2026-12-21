@@ -1,6 +1,6 @@
 "use strict";
 Maai.game = (() => {
-  const { Tide, chapters } = Maai.tide;
+  const { Tide, chapters, duet } = Maai.tide;
   const SAVE = "maai.sea.1";
   const pages = [
     {
@@ -76,6 +76,7 @@ Maai.game = (() => {
       cranes: [0, 0, 0],
       chains: [0, 0, 0],
       echo: 0,
+      duet: null,
       mirror: false,
       sound: true,
       guide: true,
@@ -94,6 +95,12 @@ Maai.game = (() => {
         raw.echo <= Maai.echo.paths.length
       )
         data.echo = raw.echo;
+      if (
+        Number.isInteger(raw.duet) &&
+        raw.duet >= 0 &&
+        raw.duet <= duet.steps.length
+      )
+        data.duet = raw.duet;
       for (let k of ["sound", "guide", "slow", "calm", "mirror"])
         if (typeof raw[k] === "boolean") data[k] = raw[k];
       if (
@@ -166,7 +173,15 @@ Maai.game = (() => {
               i > d.cleared ? "lock" : "play",
               i > d.cleared,
             ]),
+            ...(d.cleared === chapters.length
+              ? [["duet", duet.name, "crane"]]
+              : []),
             ["back", "Volver", "back"],
+          ];
+        case "duet":
+          return [
+            ["pair", "Empezar", "play"],
+            ["back", "Capítulos", "back"],
           ];
         case "paused":
           return [
@@ -174,7 +189,9 @@ Maai.game = (() => {
             ...(this.canReview ? [["watch", "Ver jugada", "play"]] : []),
             [
               "retry",
-              this.level.isUke ? "Reiniciar práctica" : "Reiniciar capítulo",
+              this.level.isUke || this.level.duet
+                ? "Reiniciar práctica"
+                : "Reiniciar capítulo",
             ],
             ["book", "Cuaderno", "book"],
             ["options", "Ajustes", "gear"],
@@ -197,6 +214,12 @@ Maai.game = (() => {
         case "farewell":
           return [["summary", "Ver resultado"]];
         case "result":
+          if (this.level.duet)
+            return [
+              ["retry", "Repetir", "play"],
+              ["chapters", "Capítulos", "gate"],
+              ["home", "Portada", "back"],
+            ];
           if (this.level.isUke)
             return [
               ["echo", "Cambiar de lado", "play"],
@@ -211,8 +234,19 @@ Maai.game = (() => {
                 : "Portada",
               "play",
             ],
-            ["retry", "Repetir"],
-            ["chapters", "Capítulos", "gate"],
+            ...(this.level.index === chapters.length - 1
+              ? [
+                  [
+                    "duet",
+                    d.duet === null ? "Nuevo · Dos aguas" : duet.name,
+                    "crane",
+                  ],
+                  ["retry", "Repetir"],
+                ]
+              : [
+                  ["retry", "Repetir"],
+                  ["chapters", "Capítulos", "gate"],
+                ]),
           ];
         case "review":
           return [
@@ -230,7 +264,9 @@ Maai.game = (() => {
       this.selected = selected;
     }
     start(index) {
-      if (
+      if (index === "duet") {
+        if (this.data.cleared !== chapters.length) return;
+      } else if (
         !Number.isInteger(index) ||
         index < 0 ||
         index >= chapters.length ||
@@ -318,6 +354,7 @@ Maai.game = (() => {
           this.go(...this.origin);
           this.review = null;
         } else if (id === "toggle") this.review.toggle();
+        else if (id === "focus") this.review.jump();
         else if (id === "left" || id === "right")
           this.review.step(id === "left" ? -1 : 1);
         else if (id === "sound") {
@@ -331,6 +368,7 @@ Maai.game = (() => {
         if (this.screen === "play") return this.pause();
         if (this.screen === "paused") return this.activate("resume");
         if (this.screen === "home") return;
+        if (this.screen === "duet") return this.activate("chapters");
         if (["book", "options"].includes(this.screen))
           this.go(this.previous, this.lastSelection);
         else this.go("home");
@@ -344,9 +382,11 @@ Maai.game = (() => {
         }
         if (id === "sound") this.play(d.sound ? "unmute" : "mute");
       } else if (id === "echo") return this.echo();
+      else if (id === "duet" && d.cleared === chapters.length) this.go("duet");
+      else if (id === "pair" && this.screen === "duet")
+        return this.start("duet");
       else if (id === "start") return this.start(d.cleared % chapters.length);
-      else if (id === "chapters")
-        this.go("chapters", Math.min(d.cleared, chapters.length - 1));
+      else if (id === "chapters") this.go("chapters", d.cleared);
       else if (id.startsWith("chapter")) return this.start(Number(id.slice(7)));
       else if (id === "home") {
         this.level = null;
@@ -403,7 +443,9 @@ Maai.game = (() => {
       }
       for (const event of g.events.splice(0)) {
         if (event === "lit") this.sound(g.perfect ? "crane" : "lit");
-        if (event === "turn" || event === "miss") this.sound(event);
+        if (event === "turn" || event === "miss")
+          this.sound(event === "miss" && g.repeated ? "select" : event);
+        if (event === "brake" || event === "surge") this.sound(event);
         if (event === "follow") this.sound("near");
       }
       if (g.finished) {
@@ -412,6 +454,8 @@ Maai.game = (() => {
         if (g.isUke) {
           d.echo = Math.max(d.echo, g.cranes);
           d.mirror = g.dir > 0;
+        } else if (g.duet) {
+          d.duet = Math.max(d.duet ?? 0, g.cranes);
         } else {
           d.cleared = Math.max(d.cleared, i + 1);
           d.cranes[i] = Math.max(d.cranes[i], g.cranes);

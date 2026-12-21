@@ -33,6 +33,10 @@
         : app.items[app.selected]?.[1];
     if (app.screen === "book")
       label = Maai.game.pages[app.page].body.join(" ") + " " + label;
+    if (app.screen === "duet")
+      label =
+        "Dos aguas. Pisa pronto el aro para que tu pareja frene o espera fuera hasta que acelere. Prueba los dos ritmos. " +
+        label;
     if (app.screen === "review")
       label = "Repetición. " + Maai.replay.read(app.review.current)[0];
     if (label !== announce) {
@@ -66,6 +70,11 @@
   window.addEventListener("keydown", (event) => {
     if (event.metaKey || event.ctrlKey || event.altKey) return;
     const code = event.code;
+    if (code === "KeyC" && app.screen === "review") {
+      event.preventDefault();
+      if (!event.repeat) activate("focus");
+      return;
+    }
     if (
       !map[code] &&
       ![

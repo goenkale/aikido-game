@@ -97,3 +97,86 @@ test("A turn can be released only once", () => {
   g.press();
   assert.equal(g.done, 1);
 });
+
+function choosePace(g, response, rate = 120) {
+  if (response === "surge") advance(g, () => !!g.response, undefined, rate);
+  approach(g, rate);
+  assert.equal(g.response, response);
+  g.press();
+  advance(g, () => g.turn >= 0.99, undefined, rate);
+  g.release();
+}
+
+test("Dos aguas responds to arrival, not a random pace or a fixed sequence", () => {
+  const first = new Tide("duet"),
+    second = new Tide("duet");
+  for (let i = 0; i < 120; i++) {
+    first.tick(1 / 120, i < 57 ? 1 : 0);
+    second.tick(1 / 120);
+    if (!first.response) assert.equal(first.uke, second.uke);
+  }
+  assert.equal(first.response, "brake");
+  assert.equal(second.response, "surge");
+  assert.equal(first.speed, 0);
+  assert(second.speed > second.pace);
+  approach(second);
+  assert(second.ready);
+  assert(!first.ready);
+  const fast = second.time;
+  second.press();
+  approach(first);
+  assert(first.time > fast + 0.9);
+  first.press();
+  assert(first.duration > second.duration);
+});
+
+for (const rate of [30, 120]) {
+  for (const slow of [false, true]) {
+    test(`Both orders light both pairs, ${rate} Hz, slow=${slow}`, () => {
+      for (const order of [
+        ["brake", "surge"],
+        ["surge", "brake"],
+      ]) {
+        const g = new Tide("duet", { guide: false, slow });
+        for (const rhythm of [...order, ...order.toReversed()]) {
+          choosePace(g, rhythm, rate);
+          assert.equal(g.phase, "lit");
+          advance(
+            g,
+            () => g.phase === "approach" || g.finished,
+            undefined,
+            rate,
+          );
+        }
+        assert(g.finished);
+        assert.equal(g.done, 4);
+        assert.equal(g.longest, 4);
+        assert.equal(g.cranes, 4);
+      }
+    });
+  }
+}
+
+test("A repeated pace does not cost a streak, the correct alternative stays possible after assistance", () => {
+  for (const first of ["brake", "surge"]) {
+    const g = new Tide("duet");
+    choosePace(g, first);
+    advance(g, () => g.phase === "approach");
+    for (let i = 0; i < 2; i++) {
+      choosePace(g, first);
+      assert(g.repeated);
+      assert.equal(g.error, first);
+      assert.equal(g.done, 1);
+      assert.equal(g.errors, 0);
+      assert.equal(g.cranes, 1);
+      g.press();
+    }
+    assert(g.assisted);
+    for (let i = 0; i < 900; i++) g.tick(1 / 120);
+    assert(g.waitForFeet);
+    choosePace(g, g.required);
+    assert.equal(g.done, 2);
+    assert.equal(g.longest, 2);
+    assert.equal(g.required, null);
+  }
+});

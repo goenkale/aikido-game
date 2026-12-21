@@ -55,7 +55,30 @@ Maai.tide = (() => {
       ],
     },
   ];
+  // Within a pair both approaches are identical up to reflection. The player
+  // determines the partner's response by reaching the light first or waiting.
+  const duet = {
+    name: "Dos aguas",
+    light: 4,
+    radius: 20,
+    margin: 20,
+    steps: [
+      [183, 66],
+      [183, 66],
+      [175, 83],
+      [175, 83],
+    ],
+  };
+  const DECISION = 172;
   const messages = {
+    brake: [
+      "Giro logrado · Pausa repetida",
+      "Espera fuera hasta que acelere. Luego avanza.",
+    ],
+    surge: [
+      "Giro logrado · Impulso repetido",
+      "Pisa el aro antes para que tu pareja frene.",
+    ],
     away: ["Fuera de la luz", "Coloca los pies en el reflejo antes de entrar."],
     early: [
       "Demasiado lejos",
@@ -71,7 +94,9 @@ Maai.tide = (() => {
   class Tide {
     constructor(index = 0, options = {}) {
       this.index = index;
-      this.chapter = chapters[index];
+      this.duet = index === "duet";
+      this.required = null;
+      this.chapter = this.duet ? duet : chapters[index];
       this.guide = options.guide !== false;
       this.slow = options.slow === true;
       this.done = 0;
@@ -104,7 +129,7 @@ Maai.tide = (() => {
       );
     }
     get brighter() {
-      return this.guide && (this.index < 2 || this.assisted);
+      return this.guide && ((!this.duet && this.index < 2) || this.assisted);
     }
     get light() {
       return this.chapter.light;
@@ -136,14 +161,23 @@ Maai.tide = (() => {
       this.walking = false;
       this.perfect = false;
       this.error = null;
+      this.repeated = false;
+      this.response = null;
+      this.arrived = false;
 
-      this.waitForFeet = this.assisted && !this.placed;
+      this.waitForFeet =
+        this.assisted &&
+        !this.placed &&
+        (!this.duet || this.required === "brake");
       this.entry = 0;
       this.entryUke = 0;
       this.hold = 0;
     }
     get speed() {
       if (this.waitForFeet) return 0;
+      if (this.response === "brake")
+        return this.hold < 0.62 ? 0 : this.pace * 0.86;
+      if (this.response === "surge") return this.pace * 1.35;
       const d = (this.uke - this.pool) * this.dir;
       if (this.style === "wait" && d <= 151 && this.hold < 0.7) return 0;
       if (this.style === "rush" && d <= 148) return this.pace * 1.52;
@@ -176,6 +210,21 @@ Maai.tide = (() => {
     release() {
       if (this.phase !== "turn") return;
       if (!this.aligned) return this.miss(this.turn < OPEN ? "short" : "long");
+      if (this.duet) {
+        // A successful repeat is still good practice. Keep the streak, but
+        // only light the second lantern after experiencing both responses.
+        if (this.required && this.response !== this.required) {
+          this.error = this.response;
+          this.repeated = true;
+          this.setPhase("miss");
+          return;
+        }
+        this.required = this.required
+          ? null
+          : this.response === "brake"
+            ? "surge"
+            : "brake";
+      }
       this.perfect = this.precise && Math.abs(this.turn - 1) < 0.091;
       this.cranes += Number(this.perfect);
       this.done++;
@@ -207,11 +256,28 @@ Maai.tide = (() => {
           this.player = clamp(this.player + axis * WALK * dt, 55, WIDTH - 55);
           this.distance += (this.player - prev) * this.dir;
           this.walking = prev !== this.player;
+          if (this.duet && !this.response) {
+            if (this.placed) this.arrived = true;
+            if ((this.uke - this.pool) * this.dir <= DECISION) {
+              this.response = this.arrived ? "brake" : "surge";
+              this.events.push(this.response);
+            }
+          }
           if (this.waitForFeet) {
             if (this.placed) this.waitForFeet = false;
             return;
           }
           if (this.age < 0.55) return;
+          // On retries leave time to act *after* the fast approach starts.
+          if (
+            this.assisted &&
+            this.response === "surge" &&
+            !this.placed &&
+            (this.uke - this.pool) * this.dir < 140
+          ) {
+            this.waitForFeet = true;
+            return;
+          }
           const v = this.speed;
           if (!v) this.hold += dt;
           this.uke -= this.dir * v * dt;
@@ -254,5 +320,5 @@ Maai.tide = (() => {
       }
     }
   }
-  return { Tide, chapters, messages, REACH, OPEN, CLOSE, clamp, ease };
+  return { Tide, chapters, duet, messages, REACH, OPEN, CLOSE, clamp, ease };
 })();

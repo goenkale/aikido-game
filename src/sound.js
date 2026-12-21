@@ -133,6 +133,14 @@ Maai.instrument = function () {
       case "align":
         note(21, 0.12, 0.43);
         break;
+      case "brake":
+        pluck(7, 0.55);
+        pluck(2, 0.5, 0.19);
+        break;
+      case "surge":
+        pluck(7, 0.55);
+        pluck(14, 0.58, 0.07);
+        break;
       case "turn":
         surf(0.24, 630, 0.87, 0.15);
         note(-12, 0.14, 0.53);

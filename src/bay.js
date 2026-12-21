@@ -53,6 +53,18 @@ Maai.bay = (() => {
       peaks: ["#c29489", "#836f80", "#426073", "#273048"],
       water: ["#fca57c", "#619196", "#34687d", "#20334b"],
     },
+    {
+      sky: ["#0b1128", "#132c4a", "#205868", "#369792", "#7ee4b5"],
+      sun: "#e8ffde",
+      sy: 95,
+      r: 24,
+      shine: "#9ffdc6",
+      light: "#ffbf77",
+      cloud: "#183f55",
+      rim: "#58c3a3",
+      peaks: ["#31807b", "#1f515f", "#17364b", "#171d36"],
+      water: ["#61d6a8", "#167573", "#124556", "#101d37"],
+    },
   ];
   function horizon(p, n) {
     const { box, poly, line, oval, grad, glow, ctx } = p;
@@ -60,7 +72,7 @@ Maai.bay = (() => {
       b = palettes[n];
     grad(0, 0, W, SEA + 2, b.sky);
     glow(SUN, b.sy, 131, b.shine, 0.63);
-    if (n === 1 || n === 2)
+    if (n === 1 || n === 2 || n === 4)
       for (let i = 0; i < 165; i++) {
         let x = rand(W),
           y = rand(110);
@@ -106,6 +118,11 @@ Maai.bay = (() => {
     for (let i = 6; i > 0; i--)
       oval(SUN, b.sy, b.r + i * 2, b.r + i * 2, b.sun + "09");
     oval(SUN, b.sy, b.r, b.r, b.sun);
+    if (n === 4) {
+      // Earthshine falls inside the crescent. Leave the stars behind it.
+      oval(SUN - 8, b.sy - 6, b.r - 3, b.r - 3, "#287074");
+      oval(SUN - 10, b.sy - 7, b.r - 4, b.r - 4, "#21606b");
+    }
     if (n === 2) {
       oval(SUN - 7, b.sy - 8, 6, 5, "#dae4df");
       oval(SUN - 11, b.sy - 3, 5, 4, "#dae4df");
@@ -379,8 +396,8 @@ Maai.bay = (() => {
     const { box, line, poly, glow, grad } = p;
     const rand = random(303),
       shade = "#17152a";
-    const colors = ["#b06651", "#925062", "#4b4d6e", "#865d53"];
-    const warm = ["#ffbf6a", "#ed956d", "#83aaa9", "#ffd285"][n];
+    const colors = ["#b06651", "#925062", "#4b4d6e", "#865d53", "#385765"];
+    const warm = ["#ffbf6a", "#ed956d", "#83aaa9", "#ffd285", "#6ed6b2"][n];
     box(0, 199, W, H - 199, shade);
     for (let j = 0; j < 8; j++) {
       let y = 200 + 5 * j + j * j * 0.35,
@@ -447,6 +464,7 @@ Maai.bay = (() => {
       ["#241435", "#4d1639", "#81163a", "#ba283b", "#e84636", "#fe7e43"],
       ["#100f2b", "#271939", "#4c1c47", "#712149", "#99314f", "#cb4959"],
       ["#152637", "#193746", "#245253", "#487456", "#99a751", "#efbd64"],
+      ["#12152a", "#16223a", "#1e394b", "#1d5c62", "#268379", "#69c593"],
     ][n];
     function cluster(x, y, w, h) {
       const layer = rand() > 0.33 ? 1 : 0;
@@ -648,6 +666,16 @@ Maai.bay = (() => {
       randomWave = random(50);
     ctx.drawImage(still(n), 0, 0);
     const t = time;
+    if (n === 4) {
+      for (let i = 0; i < 29; i++) {
+        const x = 56 + ((i * 139 + t * 5) % 400) + sin(i + t * 0.6) * 11;
+        const y = 110 + ((i * 37) % 81) + sin(t * 0.9 + i * 6.7) * 13;
+        const flash = sin(t * 1.8 + i * 4.7);
+        if (flash < -0.15) continue;
+        glow(x, y, 9, "#adff77", 0.42 * max(0, flash));
+        box(x, y, flash > 0.8 ? 2 : 1, 1, flash > 0.35 ? "#eeff91" : "#7eb589");
+      }
+    }
     for (let i = 0; i < 115; i++) {
       let x = randomWave(451, 52) + sin(i + t) * 5,
         y = randomWave(197, 149),

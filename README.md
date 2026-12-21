@@ -18,6 +18,12 @@ Un encuentro enciende un farol. La precisión de los pies, la entrada y el final
 
 En la portada puedes elegir **El eco** desde el principio. Tú inicias el encuentro. Usa solo las flechas de movimiento y mantén una luz entre las manos de ambos, acercándote o cediendo terreno. Una luz dorada indica una separación estable, el azul pide acercarse y el rojo pide espacio. Las pistas de texto y los gestos también indican qué ocurre. Tras cinco tramos puedes probar desde el otro lado.
 
+### Dos aguas
+
+Completa los tres capítulos para desbloquear esta práctica bajo la luna creciente. Puedes entrar desde el resultado final o desde **Capítulos**. Si pisas el aro pronto, tu pareja frena. Si esperas fuera hasta que acelere, tendrás que avanzar y girar más deprisa. Prueba los dos ritmos para encender cada par de faroles. Tú eliges el orden. Repetir un ritmo con un buen giro conserva la racha.
+
+### Controles
+
 | Acción | Teclado | Ratón o pantalla táctil |
 | --- | --- | --- |
 | Elegir y confirmar | Flechas e Intro | Pulsa la opción |
@@ -25,10 +31,13 @@ En la portada puedes elegir **El eco** desde el principio. Tú inicias el encuen
 | Entrar y terminar | Mantén y suelta Espacio | Mantén y suelta Entrar |
 | Pausa o volver | Esc, P para pausa | Pulsa el icono de pausa o Volver |
 | Revisar la última jugada | R tras un intento | Ver jugada tras un error o en Pausa |
+| Detener la repetición en el momento clave | C | Pulsa el botón del rombo verde |
 | Sonido | M | Pulsa el altavoz |
 | Pantalla completa si está disponible | F | Icono en la portada |
 
-En la repetición, Espacio pausa o reanuda y las flechas recorren los fotogramas. También puedes arrastrar el rombo de la barra. El verde marca momentos en los que podías actuar o conservar la conexión. Esc te devuelve a la partida.
+En la repetición, Espacio pausa o reanuda y las flechas recorren los fotogramas. También puedes arrastrar el rombo dorado de la barra. Las franjas verdes marcan momentos en los que podías actuar o conservar la conexión. **C** te lleva a la entrada, el giro, el cambio de ritmo o el contacto. Si te adelantaste, verás el último instante de tu intento. Esc te devuelve a la partida.
+
+![Dos aguas en la repetición. El rombo verde indica cuándo frenó la pareja al ver al jugador en el aro](docs/dos-aguas.png)
 
 Se guardan capítulos completados, mejores marcas y ajustes en el navegador cuando permite almacenamiento local. La última jugada solo se conserva en memoria. El sonido empieza al interactuar. El ejercicio es ficticio y no sustituye la práctica supervisada.
 
