@@ -136,7 +136,7 @@ Maai.tide = (() => {
       this.walking = false;
       this.perfect = false;
       this.error = null;
-      this.hint = "";
+
       this.waitForFeet = this.assisted && !this.placed;
       this.entry = 0;
       this.entryUke = 0;
@@ -208,7 +208,7 @@ Maai.tide = (() => {
           this.distance += (this.player - prev) * this.dir;
           this.walking = prev !== this.player;
           if (this.waitForFeet) {
-            if (Math.abs(this.pool - this.player) < 9) this.waitForFeet = false;
+            if (this.placed) this.waitForFeet = false;
             return;
           }
           if (this.age < 0.55) return;
