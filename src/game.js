@@ -285,10 +285,13 @@ Maai.game = (() => {
         case "result":
           if (this.level.trail)
             return [
+              ...(this.level.previous
+                ? [["compare", "Comparar curvas", "lotus"]]
+                : []),
               [
                 "other",
                 this.level.previous ? "Cruzar de nuevo" : "Otra orilla",
-                "lotus",
+                this.level.previous ? "play" : "lotus",
               ],
               ["retry", "Repetir", "play"],
               ["home", "Portada", "back"],
@@ -333,6 +336,7 @@ Maai.game = (() => {
                   ["chapters", "Capítulos", "gate"],
                 ]),
           ];
+        case "curves":
         case "review":
           return [
             ["toggle", "Pausa o reproducción"],
@@ -414,6 +418,9 @@ Maai.game = (() => {
     get canReview() {
       return !!this.recording.last;
     }
+    get reviewing() {
+      return this.screen === "review" || this.screen === "curves";
+    }
     choose(step) {
       const rows = this.items;
       if (!rows.length) return;
@@ -480,6 +487,19 @@ Maai.game = (() => {
         return;
       }
       if (
+        id === "compare" &&
+        this.screen === "result" &&
+        g?.trail &&
+        g.previous &&
+        g.finished
+      ) {
+        this.review = new Maai.trail.Comparison(g, d.calm);
+        this.origin = [this.screen, this.selected];
+        this.go("curves");
+        this.sound("select");
+        return;
+      }
+      if (
         id === "watch" &&
         this.canReview &&
         ["play", "paused", "result"].includes(this.screen)
@@ -490,7 +510,7 @@ Maai.game = (() => {
         this.sound("select");
         return;
       }
-      if (this.screen === "review") {
+      if (this.reviewing) {
         if (id === "back" || id === "watch") {
           this.go(...this.origin);
           this.review = null;
@@ -577,7 +597,7 @@ Maai.game = (() => {
     }
     tick(dt) {
       this.clock += dt;
-      if (this.screen === "review") {
+      if (this.reviewing) {
         this.review.tick(dt);
         return;
       }

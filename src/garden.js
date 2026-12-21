@@ -613,5 +613,102 @@ Maai.garden = (() => {
       }
     }
   }
-  return { scene, play, prompt };
+  // Compare the shared light on a true plan view. Distances on the
+  // vertical and horizontal axes must use the same scale on this map.
+  function compare(p, view, t) {
+    const { box, oval, line, glow, sparkle } = p;
+    const rose = "#ff99be",
+      colors = [rose, gold];
+    const x = 256,
+      y = 143,
+      r = 96;
+    const project = ([a, b]) => [
+      x + (a * r) / Maai.trail.EDGE,
+      y + (b * r) / Maai.trail.EDGE,
+    ];
+    Maai.pond.draw(p, t, 5);
+    box(0, 0, 512, 288, "#0a142d80");
+    // Thin brass rim and rings for judging distances.
+    for (const [radius, color] of [
+      [r + 5, ink],
+      [r + 4, "#be7760"],
+      [r + 3, "#1b2234"],
+      [r + 1, "#784d48"],
+      [r, "#102330"],
+    ])
+      oval(x, y, radius, radius, color);
+    glow(x, y, r, "#276a70", 0.48);
+    for (let i = 0; i < 120; i++) {
+      const a = (i * PI) / 60;
+      const pt = (d) => [x + cos(a) * d, y + sin(a) * d];
+      for (const radius of [r / 3, (2 * r) / 3])
+        box(...pt(radius), 1, 1, "#436064");
+      if (i % 5 === 0)
+        line(...pt(r - 5), ...pt(r - 1), i % 30 === 0 ? gold : "#a16b53");
+      if (i % 30 === 0) line(...pt(r - 8), x, y, "#37505a");
+    }
+    // Use the same entry direction on both attempts. The small dots
+    // locate uke's original line even if the orientation has changed.
+    const axis = view.route.axis;
+    for (let j = -75; j < 80; j += 6)
+      box(x + j * cos(axis), y + j * sin(axis), 2, 1, "#76cafccc");
+    for (const j of [61, 72])
+      arrow(p, x + j * cos(axis), y + j * sin(axis), axis + PI, "#8ed9ff");
+    view.route.flowers.forEach((f) => {
+      const [a, b] = project([f.x, f.y]);
+      for (let j = 0; j < 8; j++) {
+        const angle = (j * PI) / 4;
+        oval(a + cos(angle) * 6, b + sin(angle) * 6, 3, 3, "#297c79");
+        sparkle(a + cos(angle) * 8, b + sin(angle) * 8, mint, 1);
+      }
+    });
+    const lights = view.lights;
+    for (const [i, stroke] of view.strokes.entries()) {
+      const color = colors[i],
+        outline = i ? "#a77a4c" : "#b86888";
+      const [sx, sy] = project(stroke[0]);
+      for (let j = 1; j < stroke.length; j++) {
+        const [u, v] = project(stroke[j - 1]),
+          [a, b, d] = stroke[j],
+          [w, h] = project([a, b]);
+        if (i === 0 && d % 11 >= 7) continue;
+        line(u, v, w, h, d <= view.distance ? color : outline, 2);
+      }
+      oval(sx, sy, 4, 4, ink);
+      if (i) diamond(p, sx, sy, color, 3);
+      else oval(sx, sy, 2, 2, color);
+      const [a, b] = project(lights[i]);
+      glow(a, b, 16, color, 0.82);
+      if (i) diamond(p, a, b, color, 4);
+      else oval(a, b, 3, 3, color);
+      sparkle(a, b, "#fffde4", 2);
+      const cx = i ? 431 : 81;
+      box(cx - 60, 112, 120, 54, "#111328ef");
+      box(cx - 60, 112, 120, 1, outline);
+      text(p, i ? "AHORA" : "ANTES", cx, 122, color, "center", 2, 1);
+      for (let j = -32; j < 32; j++)
+        if (i || (j + 32) % 8 < 5) box(cx + j, 139, 1, 2, color);
+      if (i) diamond(p, cx, 140, color, 4);
+      else oval(cx, 140, 3, 3, color);
+      text(
+        p,
+        view.arrived(i)
+          ? "En la flor"
+          : view.distance > 0
+            ? "En camino"
+            : "Tras el giro",
+        cx,
+        150,
+        ivory,
+        "center",
+      );
+    }
+    // Keep the order legible when both strokes cross a flower.
+    view.route.flowers.forEach((f, i) => {
+      const [a, b] = project([f.x, f.y]);
+      oval(a, b, 5, 5, ink);
+      text(p, String(i + 1), a, b - 3, ivory, "center");
+    });
+  }
+  return { scene, play, prompt, compare };
 })();

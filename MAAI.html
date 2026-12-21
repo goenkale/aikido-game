@@ -1385,11 +1385,12 @@ Maai.trail = (() => {
     trace() {
       // Rotate both strokes into the next bank's coordinates. Keep no
       // frame references: repeated rounds must never form a linked history.
+      const start = this.path.find((f) => f.pivot === 1);
       const entry = [],
-        curve = [];
+        curve = [[-start.centerX, -start.centerY, 0]];
       for (const f of this.archive()) {
         if (f.phase === "enter") entry.push([-f.x, -f.y]);
-        if (f.pivot === 1) curve.push([-f.centerX, -f.centerY]);
+        if (f.carry > 0) curve.push([-f.centerX, -f.centerY, f.carry]);
       }
       entry.push([-this.startX, -this.startY]);
       return { entry, curve, side: Math.sign(this.offset), length: this.carry };
@@ -1397,10 +1398,7 @@ Maai.trail = (() => {
     comparison() {
       const last = this.route.trace;
       if (!last || this.phase !== "lit") return "";
-      const pct = Math.round(100 * (this.carry / last.length - 1));
-      return pct === 0
-        ? "La luz recorrió la misma distancia"
-        : "La luz recorrió un " + abs(pct) + (pct > 0 ? " % más" : " % menos");
+      return difference(this.carry, last.length);
     }
     tick(delta, x = 0, y = 0) {
       const dt = delta * (this.slow ? 0.68 : 1);
@@ -1439,7 +1437,77 @@ Maai.trail = (() => {
       else this.steer(x / norm, y / norm, ds);
     }
   }
-  return { Trail, paths, errors, gates, at, EDGE, REACH, BLOOM };
+  function difference(now, before) {
+    const pct = Math.round(100 * (now / before - 1));
+    return pct === 0
+      ? "La luz recorrió la misma distancia"
+      : "La luz recorrió un " + abs(pct) + (pct > 0 ? " % más" : " % menos");
+  }
+  // Both lights advance by the same floor distance. The interpolation
+  // uses measured arc length, independent of how often a frame was saved.
+  function lightAt(stroke, distance) {
+    for (let i = 1; i < stroke.length; i++) {
+      const [x, y, a] = stroke[i - 1],
+        [u, v, b] = stroke[i];
+      if (distance <= b) {
+        const t = (distance - a) / (b - a);
+        return [x + (u - x) * t, y + (v - y) * t];
+      }
+    }
+    return stroke.at(-1).slice(0, 2);
+  }
+  class Comparison {
+    constructor(g, paused = false) {
+      this.g = g;
+      this.index = 0;
+      this.running = !paused;
+      this.step(0);
+    }
+    step(by) {
+      const g = this.g;
+      this.index = (this.index + by + g.total) % g.total;
+      this.route = course(this.index, g.mirror);
+      const a = g.previous[this.index],
+        b = g.traces[this.index];
+      // Traces are prepared for the *next* crossing. Only the newest
+      // stroke needs to be brought back into the current view.
+      this.strokes = [a.curve, b.curve.map(([x, y, d]) => [-x, -y, d])];
+      this.long = Math.max(a.length, b.length);
+      this.short = Math.min(a.length, b.length);
+      this.note = difference(b.length, a.length);
+      this.title = "Recorrido " + (this.index + 1) + " / " + g.total;
+      this.distance = 0;
+    }
+    get progress() {
+      return clamp(this.distance / this.long, 0, 1);
+    }
+    get lights() {
+      return this.strokes.map((stroke) =>
+        lightAt(stroke, Math.max(0, this.distance)),
+      );
+    }
+    arrived(i) {
+      return this.distance >= this.strokes[i].at(-1)[2];
+    }
+    seek(part) {
+      this.running = false;
+      this.distance = clamp(part, 0, 1) * this.long;
+    }
+    jump() {
+      this.running = false;
+      this.distance = this.short;
+    }
+    toggle() {
+      if (!this.running && this.progress === 1) this.distance = 0;
+      this.running = !this.running;
+    }
+    tick(dt) {
+      if (!this.running) return;
+      this.distance += dt * 48;
+      if (this.distance > this.long + 60) this.distance = -22;
+    }
+  }
+  return { Trail, Comparison, paths, errors, gates, at, EDGE, REACH, BLOOM };
 })();
 </script>
     <script>
@@ -5439,7 +5507,104 @@ Maai.garden = (() => {
       }
     }
   }
-  return { scene, play, prompt };
+  // Compare the shared light on a true plan view. Distances on the
+  // vertical and horizontal axes must use the same scale on this map.
+  function compare(p, view, t) {
+    const { box, oval, line, glow, sparkle } = p;
+    const rose = "#ff99be",
+      colors = [rose, gold];
+    const x = 256,
+      y = 143,
+      r = 96;
+    const project = ([a, b]) => [
+      x + (a * r) / Maai.trail.EDGE,
+      y + (b * r) / Maai.trail.EDGE,
+    ];
+    Maai.pond.draw(p, t, 5);
+    box(0, 0, 512, 288, "#0a142d80");
+    // Thin brass rim and rings for judging distances.
+    for (const [radius, color] of [
+      [r + 5, ink],
+      [r + 4, "#be7760"],
+      [r + 3, "#1b2234"],
+      [r + 1, "#784d48"],
+      [r, "#102330"],
+    ])
+      oval(x, y, radius, radius, color);
+    glow(x, y, r, "#276a70", 0.48);
+    for (let i = 0; i < 120; i++) {
+      const a = (i * PI) / 60;
+      const pt = (d) => [x + cos(a) * d, y + sin(a) * d];
+      for (const radius of [r / 3, (2 * r) / 3])
+        box(...pt(radius), 1, 1, "#436064");
+      if (i % 5 === 0)
+        line(...pt(r - 5), ...pt(r - 1), i % 30 === 0 ? gold : "#a16b53");
+      if (i % 30 === 0) line(...pt(r - 8), x, y, "#37505a");
+    }
+    // Use the same entry direction on both attempts. The small dots
+    // locate uke's original line even if the orientation has changed.
+    const axis = view.route.axis;
+    for (let j = -75; j < 80; j += 6)
+      box(x + j * cos(axis), y + j * sin(axis), 2, 1, "#76cafccc");
+    for (const j of [61, 72])
+      arrow(p, x + j * cos(axis), y + j * sin(axis), axis + PI, "#8ed9ff");
+    view.route.flowers.forEach((f) => {
+      const [a, b] = project([f.x, f.y]);
+      for (let j = 0; j < 8; j++) {
+        const angle = (j * PI) / 4;
+        oval(a + cos(angle) * 6, b + sin(angle) * 6, 3, 3, "#297c79");
+        sparkle(a + cos(angle) * 8, b + sin(angle) * 8, mint, 1);
+      }
+    });
+    const lights = view.lights;
+    for (const [i, stroke] of view.strokes.entries()) {
+      const color = colors[i],
+        outline = i ? "#a77a4c" : "#b86888";
+      const [sx, sy] = project(stroke[0]);
+      for (let j = 1; j < stroke.length; j++) {
+        const [u, v] = project(stroke[j - 1]),
+          [a, b, d] = stroke[j],
+          [w, h] = project([a, b]);
+        if (i === 0 && d % 11 >= 7) continue;
+        line(u, v, w, h, d <= view.distance ? color : outline, 2);
+      }
+      oval(sx, sy, 4, 4, ink);
+      if (i) diamond(p, sx, sy, color, 3);
+      else oval(sx, sy, 2, 2, color);
+      const [a, b] = project(lights[i]);
+      glow(a, b, 16, color, 0.82);
+      if (i) diamond(p, a, b, color, 4);
+      else oval(a, b, 3, 3, color);
+      sparkle(a, b, "#fffde4", 2);
+      const cx = i ? 431 : 81;
+      box(cx - 60, 112, 120, 54, "#111328ef");
+      box(cx - 60, 112, 120, 1, outline);
+      text(p, i ? "AHORA" : "ANTES", cx, 122, color, "center", 2, 1);
+      for (let j = -32; j < 32; j++)
+        if (i || (j + 32) % 8 < 5) box(cx + j, 139, 1, 2, color);
+      if (i) diamond(p, cx, 140, color, 4);
+      else oval(cx, 140, 3, 3, color);
+      text(
+        p,
+        view.arrived(i)
+          ? "En la flor"
+          : view.distance > 0
+            ? "En camino"
+            : "Tras el giro",
+        cx,
+        150,
+        ivory,
+        "center",
+      );
+    }
+    // Keep the order legible when both strokes cross a flower.
+    view.route.flowers.forEach((f, i) => {
+      const [a, b] = project([f.x, f.y]);
+      oval(a, b, 5, 5, ink);
+      text(p, String(i + 1), a, b - 3, ivory, "center");
+    });
+  }
+  return { scene, play, prompt, compare };
 })();
 </script>
     <script>
@@ -5731,10 +5896,13 @@ Maai.game = (() => {
         case "result":
           if (this.level.trail)
             return [
+              ...(this.level.previous
+                ? [["compare", "Comparar curvas", "lotus"]]
+                : []),
               [
                 "other",
                 this.level.previous ? "Cruzar de nuevo" : "Otra orilla",
-                "lotus",
+                this.level.previous ? "play" : "lotus",
               ],
               ["retry", "Repetir", "play"],
               ["home", "Portada", "back"],
@@ -5779,6 +5947,7 @@ Maai.game = (() => {
                   ["chapters", "Capítulos", "gate"],
                 ]),
           ];
+        case "curves":
         case "review":
           return [
             ["toggle", "Pausa o reproducción"],
@@ -5860,6 +6029,9 @@ Maai.game = (() => {
     get canReview() {
       return !!this.recording.last;
     }
+    get reviewing() {
+      return this.screen === "review" || this.screen === "curves";
+    }
     choose(step) {
       const rows = this.items;
       if (!rows.length) return;
@@ -5926,6 +6098,19 @@ Maai.game = (() => {
         return;
       }
       if (
+        id === "compare" &&
+        this.screen === "result" &&
+        g?.trail &&
+        g.previous &&
+        g.finished
+      ) {
+        this.review = new Maai.trail.Comparison(g, d.calm);
+        this.origin = [this.screen, this.selected];
+        this.go("curves");
+        this.sound("select");
+        return;
+      }
+      if (
         id === "watch" &&
         this.canReview &&
         ["play", "paused", "result"].includes(this.screen)
@@ -5936,7 +6121,7 @@ Maai.game = (() => {
         this.sound("select");
         return;
       }
-      if (this.screen === "review") {
+      if (this.reviewing) {
         if (id === "back" || id === "watch") {
           this.go(...this.origin);
           this.review = null;
@@ -6023,7 +6208,7 @@ Maai.game = (() => {
     }
     tick(dt) {
       this.clock += dt;
-      if (this.screen === "review") {
+      if (this.reviewing) {
         this.review.tick(dt);
         return;
       }
@@ -6441,6 +6626,43 @@ Maai.paint = (() => {
     if (screen === "farewell") {
       farewell(p, app);
       hit("summary", 0, 0, 512, 288);
+      return buttons;
+    }
+    if (screen === "curves") {
+      const view = app.review;
+      Maai.garden.compare(p, view, wind);
+      box(0, 0, 512, 39, "#111328eb");
+      text(p, view.title.toUpperCase(), 256, 8, ivory, "center", 2, 1);
+      text(p, view.note, 256, 23, gold, "center");
+      tile("back", "back", 28, 19, false, 15);
+      text(p, "Volver", 50, 16, ivory);
+      hit("back", 8, 0, 85, 39);
+      box(370, 6, 131, 26, hover === "focus" ? "#27504c" : "#302032");
+      diamond(p, 381, 18, mint, 3);
+      keys(389, 11, "C", "Primera llegada");
+      hit("focus", 366, 1, 145, 37);
+      tile("left", "left", 81, 192, false, 16);
+      tile("right", "right", 431, 192, false, 16);
+      text(p, "Anterior", 81, 216, ivory, "center");
+      text(p, "Siguiente", 431, 216, ivory, "center");
+      hit("left", 43, 172, 76, 58);
+      hit("right", 393, 172, 76, 58);
+      box(0, 247, 512, 41, "#131123f7");
+      tile("toggle", view.running ? "pause" : "play", 34, 267, false, 15);
+      text(p, view.running ? "Pausar" : "Reproducir", 60, 264, ivory);
+      hit("toggle", 10, 248, 145, 40);
+      text(
+        p,
+        "Tras el giro  ·  Las dos luces a igual velocidad",
+        172,
+        253,
+        ivory,
+      );
+      box(172, 268, 309, 3, "#896468");
+      box(172, 268, 309 * view.progress, 3, gold);
+      diamond(p, 172 + (309 * view.short) / view.long, 269, mint, 4);
+      diamond(p, 172 + 309 * view.progress, 269, ivory, 3);
+      hit("seek", 169, 252, 315, 32);
       return buttons;
     }
     if (screen === "review") {
@@ -7004,7 +7226,14 @@ Maai.paint = (() => {
                   "Entrar también es tomar la iniciativa.",
                   "La última luz ya flota en la bahía.",
                 ][g.index];
-      panel(last ? "Entre mareas" : g.chapter.name, note, 23, 267, 340);
+      const extra = items.length > 3;
+      panel(
+        last ? "Entre mareas" : g.chapter.name,
+        note,
+        23,
+        extra ? 278 : 267,
+        340,
+      );
       for (let i = 0; i < g.total; i++)
         Maai.bay.lantern(
           p,
@@ -7025,14 +7254,16 @@ Maai.paint = (() => {
         ivory,
         "center",
       );
-      items.forEach((_, i) => row(i, 152, 145 + i * 29, 208));
+      items.forEach((_, i) =>
+        row(i, 152, (extra ? 136 : 145) + i * (extra ? 27 : 29), 208),
+      );
       text(
         p,
         app.writable
           ? "Progreso guardado en este dispositivo"
           : "Progreso disponible solo en esta sesión",
         256,
-        240,
+        extra ? 254 : 240,
         soft,
         "center",
       );
@@ -7316,6 +7547,12 @@ Maai.instrument = function () {
     if (app.screen === "review")
       label =
         "Repetición. " + Maai.replay.read(app.review.current, app.pointer)[0];
+    if (app.screen === "curves")
+      label =
+        app.review.title +
+        ". " +
+        app.review.note +
+        ". Tras el giro, las dos luces avanzan a la misma velocidad. Rosa, vuelta anterior. Dorado, vuelta actual. Usa las flechas para cambiar de recorrido y C para ver la primera llegada.";
     if (label !== announce) {
       status.textContent = label;
       announce = label;
@@ -7349,7 +7586,7 @@ Maai.instrument = function () {
     const code = event.code;
     if (map[code] || ["Enter", "NumpadEnter", "KeyZ"].includes(code))
       app.pointer = false;
-    if (code === "KeyC" && app.screen === "review") {
+    if (code === "KeyC" && app.reviewing) {
       event.preventDefault();
       if (!event.repeat) activate("focus");
       return;
@@ -7379,7 +7616,7 @@ Maai.instrument = function () {
     if (code === "KeyF") return full();
     if (code === "Escape") return activate("back");
     if (code === "KeyR") return activate("watch");
-    if (app.screen === "review") {
+    if (app.reviewing) {
       if (map[code] === "left" || map[code] === "right")
         return activate(map[code]);
       if (["Space", "Enter", "NumpadEnter", "KeyP"].includes(code))
@@ -7428,8 +7665,7 @@ Maai.instrument = function () {
   }
   canvas.addEventListener("pointermove", (event) => {
     if (guiding === event.pointerId) return direct(event);
-    if (scrubbing === event.pointerId && app.screen === "review")
-      return scrub(event);
+    if (scrubbing === event.pointerId && app.reviewing) return scrub(event);
     if (event.pointerType === "touch") return;
     const id = region(event);
     canvas.style.cursor =

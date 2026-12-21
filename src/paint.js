@@ -331,6 +331,43 @@ Maai.paint = (() => {
       hit("summary", 0, 0, 512, 288);
       return buttons;
     }
+    if (screen === "curves") {
+      const view = app.review;
+      Maai.garden.compare(p, view, wind);
+      box(0, 0, 512, 39, "#111328eb");
+      text(p, view.title.toUpperCase(), 256, 8, ivory, "center", 2, 1);
+      text(p, view.note, 256, 23, gold, "center");
+      tile("back", "back", 28, 19, false, 15);
+      text(p, "Volver", 50, 16, ivory);
+      hit("back", 8, 0, 85, 39);
+      box(370, 6, 131, 26, hover === "focus" ? "#27504c" : "#302032");
+      diamond(p, 381, 18, mint, 3);
+      keys(389, 11, "C", "Primera llegada");
+      hit("focus", 366, 1, 145, 37);
+      tile("left", "left", 81, 192, false, 16);
+      tile("right", "right", 431, 192, false, 16);
+      text(p, "Anterior", 81, 216, ivory, "center");
+      text(p, "Siguiente", 431, 216, ivory, "center");
+      hit("left", 43, 172, 76, 58);
+      hit("right", 393, 172, 76, 58);
+      box(0, 247, 512, 41, "#131123f7");
+      tile("toggle", view.running ? "pause" : "play", 34, 267, false, 15);
+      text(p, view.running ? "Pausar" : "Reproducir", 60, 264, ivory);
+      hit("toggle", 10, 248, 145, 40);
+      text(
+        p,
+        "Tras el giro  ·  Las dos luces a igual velocidad",
+        172,
+        253,
+        ivory,
+      );
+      box(172, 268, 309, 3, "#896468");
+      box(172, 268, 309 * view.progress, 3, gold);
+      diamond(p, 172 + (309 * view.short) / view.long, 269, mint, 4);
+      diamond(p, 172 + 309 * view.progress, 269, ivory, 3);
+      hit("seek", 169, 252, 315, 32);
+      return buttons;
+    }
     if (screen === "review") {
       const replay = app.review,
         f = replay.current;
@@ -892,7 +929,14 @@ Maai.paint = (() => {
                   "Entrar también es tomar la iniciativa.",
                   "La última luz ya flota en la bahía.",
                 ][g.index];
-      panel(last ? "Entre mareas" : g.chapter.name, note, 23, 267, 340);
+      const extra = items.length > 3;
+      panel(
+        last ? "Entre mareas" : g.chapter.name,
+        note,
+        23,
+        extra ? 278 : 267,
+        340,
+      );
       for (let i = 0; i < g.total; i++)
         Maai.bay.lantern(
           p,
@@ -913,14 +957,16 @@ Maai.paint = (() => {
         ivory,
         "center",
       );
-      items.forEach((_, i) => row(i, 152, 145 + i * 29, 208));
+      items.forEach((_, i) =>
+        row(i, 152, (extra ? 136 : 145) + i * (extra ? 27 : 29), 208),
+      );
       text(
         p,
         app.writable
           ? "Progreso guardado en este dispositivo"
           : "Progreso disponible solo en esta sesión",
         256,
-        240,
+        extra ? 254 : 240,
         soft,
         "center",
       );

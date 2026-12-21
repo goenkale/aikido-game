@@ -605,7 +605,7 @@ function garden() {
       until(
         i === courses.length - 1
           ? opposite
-            ? /Cruzar de nuevo/
+            ? /Comparar curvas/
             : /Otra orilla/
           : opposite
             ? /sin pétalos/
@@ -640,4 +640,32 @@ function garden() {
   );
   shot("return-result");
   assert.equal(JSON.parse([...store.values()][0]).opposite, 5);
+  key("Enter");
+  label(/Recorrido 1 .*La luz recorrió/);
+  tick(12);
+  shot("compare1");
+  tap(431, 192);
+  label(/Recorrido 2/);
+  key("ArrowRight");
+  label(/Recorrido 3/);
+  key("KeyC");
+  shot("compare3");
+  tap(81, 192);
+  label(/Recorrido 2/);
+  for (let i = 0; i < 3; i++) key("ArrowRight");
+  label(/Recorrido 5/);
+  tap(330, 269);
+  shot("compare5");
+  tap(426, 19);
+  shot("compare5-focus");
+  tap(34, 267);
+  tick(10);
+  key("ArrowRight");
+  label(/Recorrido 1/);
+  tap(28, 19);
+  label(/Comparar curvas/);
+  key("ArrowDown");
+  label(/Cruzar de nuevo/);
+  key("Enter");
+  label(/sin pétalos/);
 }

@@ -58,6 +58,12 @@
     if (app.screen === "review")
       label =
         "Repetición. " + Maai.replay.read(app.review.current, app.pointer)[0];
+    if (app.screen === "curves")
+      label =
+        app.review.title +
+        ". " +
+        app.review.note +
+        ". Tras el giro, las dos luces avanzan a la misma velocidad. Rosa, vuelta anterior. Dorado, vuelta actual. Usa las flechas para cambiar de recorrido y C para ver la primera llegada.";
     if (label !== announce) {
       status.textContent = label;
       announce = label;
@@ -91,7 +97,7 @@
     const code = event.code;
     if (map[code] || ["Enter", "NumpadEnter", "KeyZ"].includes(code))
       app.pointer = false;
-    if (code === "KeyC" && app.screen === "review") {
+    if (code === "KeyC" && app.reviewing) {
       event.preventDefault();
       if (!event.repeat) activate("focus");
       return;
@@ -121,7 +127,7 @@
     if (code === "KeyF") return full();
     if (code === "Escape") return activate("back");
     if (code === "KeyR") return activate("watch");
-    if (app.screen === "review") {
+    if (app.reviewing) {
       if (map[code] === "left" || map[code] === "right")
         return activate(map[code]);
       if (["Space", "Enter", "NumpadEnter", "KeyP"].includes(code))
@@ -170,8 +176,7 @@
   }
   canvas.addEventListener("pointermove", (event) => {
     if (guiding === event.pointerId) return direct(event);
-    if (scrubbing === event.pointerId && app.screen === "review")
-      return scrub(event);
+    if (scrubbing === event.pointerId && app.reviewing) return scrub(event);
     if (event.pointerType === "touch") return;
     const id = region(event);
     canvas.style.cursor =

@@ -134,3 +134,55 @@ test("A legacy or partial save cannot unlock or lose a valid practice record by 
     assert.equal(app.items[1][3], expected.school === undefined);
   }
 });
+test("Comparing all five pairs uses the same floor distance, preserves direction, and leaves the next game intact", () => {
+  const app = new Game();
+  app.data.calm = true;
+  app.activate("trail");
+  const before = round(app, 0);
+  app.activate("compare");
+  assert.equal(app.screen, "result");
+  app.activate("other");
+  const after = round(app, 1);
+  const original = JSON.stringify(app.level);
+  app.activate("compare");
+  assert.equal(app.screen, "curves");
+  const view = app.review;
+  assert.equal(view.running, false);
+  for (let i = 0; i < 5; i++) {
+    assert.equal(view.index, i);
+    assert.deepEqual(view.lights[0], before[i].curve[0].slice(0, 2));
+    assert.deepEqual(
+      view.lights[1],
+      after[i].curve[0].slice(0, 2).map((n) => -n),
+    );
+    for (const stroke of view.strokes) {
+      assert.equal(stroke[0][2], 0);
+      assert(stroke.every((p, j) => j === 0 || p[2] > stroke[j - 1][2]));
+    }
+    app.activate("toggle");
+    app.tick(0.25);
+    assert.equal(view.distance, 12);
+    app.activate("focus");
+    app.tick(60);
+    assert(!view.running);
+    assert.equal(view.arrived(0), before[i].length <= after[i].length);
+    assert.equal(view.arrived(1), after[i].length <= before[i].length);
+    assert(
+      Math.abs(view.distance - Math.min(before[i].length, after[i].length)) <
+        1e-8,
+    );
+    view.seek(2);
+    const last = view.route.flowers.at(-1);
+    for (const [x, y] of view.lights)
+      assert(Math.hypot(x - last.x, y - last.y) <= Maai.trail.BLOOM + 1e-6);
+    app.activate("right");
+  }
+  assert.equal(view.index, 0);
+  app.activate("left");
+  assert.equal(view.index, 4);
+  app.activate("back");
+  assert.equal(app.screen, "result");
+  assert.equal(JSON.stringify(app.level), original);
+  app.activate("other");
+  assert.deepEqual(app.level.previous, after);
+});

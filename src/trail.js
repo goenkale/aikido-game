@@ -349,11 +349,12 @@ Maai.trail = (() => {
     trace() {
       // Rotate both strokes into the next bank's coordinates. Keep no
       // frame references: repeated rounds must never form a linked history.
+      const start = this.path.find((f) => f.pivot === 1);
       const entry = [],
-        curve = [];
+        curve = [[-start.centerX, -start.centerY, 0]];
       for (const f of this.archive()) {
         if (f.phase === "enter") entry.push([-f.x, -f.y]);
-        if (f.pivot === 1) curve.push([-f.centerX, -f.centerY]);
+        if (f.carry > 0) curve.push([-f.centerX, -f.centerY, f.carry]);
       }
       entry.push([-this.startX, -this.startY]);
       return { entry, curve, side: Math.sign(this.offset), length: this.carry };
@@ -361,10 +362,7 @@ Maai.trail = (() => {
     comparison() {
       const last = this.route.trace;
       if (!last || this.phase !== "lit") return "";
-      const pct = Math.round(100 * (this.carry / last.length - 1));
-      return pct === 0
-        ? "La luz recorrió la misma distancia"
-        : "La luz recorrió un " + abs(pct) + (pct > 0 ? " % más" : " % menos");
+      return difference(this.carry, last.length);
     }
     tick(delta, x = 0, y = 0) {
       const dt = delta * (this.slow ? 0.68 : 1);
@@ -403,5 +401,75 @@ Maai.trail = (() => {
       else this.steer(x / norm, y / norm, ds);
     }
   }
-  return { Trail, paths, errors, gates, at, EDGE, REACH, BLOOM };
+  function difference(now, before) {
+    const pct = Math.round(100 * (now / before - 1));
+    return pct === 0
+      ? "La luz recorrió la misma distancia"
+      : "La luz recorrió un " + abs(pct) + (pct > 0 ? " % más" : " % menos");
+  }
+  // Both lights advance by the same floor distance. The interpolation
+  // uses measured arc length, independent of how often a frame was saved.
+  function lightAt(stroke, distance) {
+    for (let i = 1; i < stroke.length; i++) {
+      const [x, y, a] = stroke[i - 1],
+        [u, v, b] = stroke[i];
+      if (distance <= b) {
+        const t = (distance - a) / (b - a);
+        return [x + (u - x) * t, y + (v - y) * t];
+      }
+    }
+    return stroke.at(-1).slice(0, 2);
+  }
+  class Comparison {
+    constructor(g, paused = false) {
+      this.g = g;
+      this.index = 0;
+      this.running = !paused;
+      this.step(0);
+    }
+    step(by) {
+      const g = this.g;
+      this.index = (this.index + by + g.total) % g.total;
+      this.route = course(this.index, g.mirror);
+      const a = g.previous[this.index],
+        b = g.traces[this.index];
+      // Traces are prepared for the *next* crossing. Only the newest
+      // stroke needs to be brought back into the current view.
+      this.strokes = [a.curve, b.curve.map(([x, y, d]) => [-x, -y, d])];
+      this.long = Math.max(a.length, b.length);
+      this.short = Math.min(a.length, b.length);
+      this.note = difference(b.length, a.length);
+      this.title = "Recorrido " + (this.index + 1) + " / " + g.total;
+      this.distance = 0;
+    }
+    get progress() {
+      return clamp(this.distance / this.long, 0, 1);
+    }
+    get lights() {
+      return this.strokes.map((stroke) =>
+        lightAt(stroke, Math.max(0, this.distance)),
+      );
+    }
+    arrived(i) {
+      return this.distance >= this.strokes[i].at(-1)[2];
+    }
+    seek(part) {
+      this.running = false;
+      this.distance = clamp(part, 0, 1) * this.long;
+    }
+    jump() {
+      this.running = false;
+      this.distance = this.short;
+    }
+    toggle() {
+      if (!this.running && this.progress === 1) this.distance = 0;
+      this.running = !this.running;
+    }
+    tick(dt) {
+      if (!this.running) return;
+      this.distance += dt * 48;
+      if (this.distance > this.long + 60) this.distance = -22;
+    }
+  }
+  return { Trail, Comparison, paths, errors, gates, at, EDGE, REACH, BLOOM };
 })();
