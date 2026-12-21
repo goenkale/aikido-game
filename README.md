@@ -8,7 +8,40 @@ Dos practicantes encienden los faroles de una bahía al coordinar sus movimiento
 
 Descarga **[MAAI.html](MAAI.html)** y ábrelo en el navegador. El archivo incluye todo el juego. Desde una copia completa del repositorio también puedes abrir [index.html](index.html). No hace falta instalar nada ni conectarse a internet. En móvil se recomienda la orientación horizontal.
 
-Puedes comenzar por la campaña o entrar directamente en cualquiera de las tres prácticas de la portada. Llevas la chaqueta blanca y el lazo rojo.
+Puedes comenzar por la campaña, entrar en cualquiera de las tres prácticas de la portada o abrir el laboratorio de Ikkyo. Llevas la chaqueta blanca y el lazo rojo.
+
+### Laboratorio · Katatedori Ikkyo Omote
+
+Pulsa **IKKYO OMOTE · LAB** en la esquina inferior derecha de la portada. Con el teclado, desde la primera opción pulsa **↑** e **Intro**. Añadir `#ikkyo` al abrir el juego lleva directamente al visor.
+
+![Tori de blanco y uke de azul en el fotograma 75 del laboratorio](docs/ikkyo.png)
+
+Esta primera animación está **pendiente de revisión por el instructor**. Se propone *gyaku hanmi*. La mano izquierda de uke toma la muñeca derecha de tori. Con **L** puedes revisar la otra lateralidad. Las ocho fases sirven como puntos de observación de un movimiento continuo.
+
+| Para revisar | Teclado | En pantalla |
+| --- | --- | --- |
+| Reproducir o pausar | Espacio | Toca el tatami o Reproducir |
+| Avanzar o retroceder un fotograma | ← → | Botones de paso o barra de tiempo |
+| Ir a una postura de referencia | ↑ ↓ | Toca el nombre de la fase |
+| Cambiar la velocidad entre 1×, 0,5× y 0,25× | R | Botón de velocidad |
+| Parar por fases, repetir una fase o repetir todo | B | Botón Continuo y sus variantes |
+| Cambiar de vista o girar libremente | V o WASD | Botón de vista o arrastra el tatami |
+| Cambiar la muñeca de tori | L | Tori · Der. o Tori · Izq. |
+| Acercar las manos o los pies | Z | Botón General y sus variantes |
+| Marcar apoyos, contactos o la trayectoria del brazo | G | Guías |
+| Anotar el instante actual | N | Anotar |
+| Abrir el ensayo | E | Ensayar |
+| Ver la ayuda o volver | H o Esc | Interrogación o flecha de regreso |
+
+En **Anotar**, guarda un comentario y pulsa su referencia para volver al fotograma, lado y encuadre originales. **Descargar notas** crea un archivo de texto para compartir las correcciones. Las notas son locales y conviene descargarlas antes de cambiar de dispositivo o de dirección del juego. Si el navegador bloquea el almacenamiento, se conservan hasta cerrar o recargar la página.
+
+**Ensayar** permite probar el control en tres pasadas. Pulsa **Intro** o el botón principal para empezar y pasar de una a otra.
+
+1. Sigue las pausas de la animación con **↑ → ↓ Espacio**, una acción por pausa.
+2. Repite el orden de memoria. Una equivocación permite volver a intentar esa pasada.
+3. Pulsa **1** o toca **1 · Ikkyo** cuando uke cierre el agarre. Un aro verde marca la oportunidad. Si aciertas, se ejecuta la técnica completa y puedes leer el fotograma de entrada. Si te adelantas o esperas demasiado, vuelve a probar. Puedes bajar la velocidad con **R**.
+
+La tecla se habilita durante ese ensayo. Al volver al visor se recupera el encuadre anterior y se descarta el ensayo. La campaña conserva sus capítulos y marcas. Consulta las [preguntas para el instructor](docs/aikido.md#katatedori-ikkyo-omote).
 
 ### El muelle · Campaña
 

@@ -35,3 +35,13 @@ Las imágenes de esta carpeta se obtienen directamente del juego con `tests/canv
 | ola.png | wave-roll |
 | estela.png | garden-3-2 |
 | curvas.png | compare3 |
+
+## Laboratorio de Ikkyo
+
+![Ampliación de las manos con las dos referencias de uke](ikkyo-detail.png)
+
+La pareja se construye a partir de secciones de volumen originales que siguen el esqueleto en el espacio. Los pliegues alternos del hakama, el cruce de la chaqueta, las costuras de las mangas y los dedos se dibujan en la resolución lógica del juego. Un búfer de profundidad decide qué queda por delante según el ángulo. Esto permite cambiar de lado sin invertir la letra ni la iluminación. La pregunta de cada fase y los controles quedan fuera de la escena.
+
+El fondo del pabellón está pintado en el plano de la imagen. Las juntas del tatami, las sombras de los apoyos y los pétalos se proyectan con la cámara. Se mantiene la paleta del juego para reconocer a tori por el lazo y la chaqueta clara y a uke por el azul. Las guías de apoyo diferencian tori en oro y uke en verde, con D e I para los pies. En Contacto y Rastro, el oro sigue la muñeca y el verde el codo.
+
+Las figuras, ropa, animación y escenario se generan con código del proyecto. El programa federativo se consultó para el vocabulario y la comparación técnica descrita en [Aikido](aikido.md#katatedori-ikkyo-omote). No se incluyen sus ilustraciones. Los PNG `ikkyo.png` y `ikkyo-detail.png` provienen de las capturas `ikkyo` e `ikkyo-detail` de la misma prueba gráfica. La copia de vídeo usa estas mismas poses, la fuente del juego y tres pasadas de cámara reproducibles con `scripts/film.cjs`.

@@ -49,3 +49,24 @@ El ejercicio cambia la cámara para hacer visible algo que el muelle dejaba impl
 **Convenciones del juego.** La línea azul, los dos costados válidos, el pie de pivote, la distancia fija entre los centros tras el giro y las curvas concéntricas son decisiones de diseño. Uke ajusta el recorrido a la longitud de los pasos del jugador. La pausa, la marcha atrás y las flores permiten comparar trayectorias. No hay fuerzas, agarres ni simulación del equilibrio corporal. Queda por contrastar la lectura de la postura en el tatami con un docente.
 
 En **Otra orilla** el otro costado se define respecto al eje de llegada de uke. Cambiarlo no tiene una correspondencia automática con omote y ura. El porcentaje compara la trayectoria de una luz ficticia entre dos intentos. Una curva más corta en esa situación no implica una técnica mejor ni más segura.
+
+## Katatedori Ikkyo Omote
+
+**Borrador pendiente de revisión por el instructor.** La variante elegida para esta prueba es *gyaku hanmi katate dori* de pie. Tori es la figura de blanco. Uke, de azul, se acerca y cierra su mano izquierda sobre la muñeca derecha de tori. La propuesta muestra a la mano libre de tori tomando la muñeca de uke y a la mano liberada acompañando el codo. La otra lateralidad invierte las referencias anatómicas.
+
+El [programa de cinto negro del Departamento de Aikido de la RFEJYDA](https://www.rfejudo.com/documentos/efn/programas/Programa-cinto-negro-1%C2%BA-a-6%C2%BA-Dan-de-Aikido.pdf) distingue las guardias y agarres en las páginas 6 y 7. La página 35 incluye Ikkyo Omote y Ura desde *ai hanmi* y *gyaku hanmi katate dori*. La lámina de la página 17 ilustra el principio de control a través del brazo en Ikkyo o *ude osae*. Su alcance es general. La elección del cambio de manos, el recorrido de los pies y el detalle del control son hipótesis propias de esta animación.
+
+Las páginas 30 y 31 explican el solapamiento de las fases y la continuidad de la atención después del control. Los ocho nombres del visor dividen el tiempo para poder localizar una corrección. La entrada y el desequilibrio pueden empezar antes de la marca correspondiente y mantenerse durante el movimiento siguiente.
+
+| Marca a 30 fps | Observación que interesa contrastar |
+| --- | --- |
+| F000 · Kamae | Distancia inicial, guardia y orientación de los pies, la pelvis y la mirada. |
+| F037 · Katatedori | Mano que agarra, muñeca que recibe y sentido del contacto. Comparar ambos lados. |
+| F058 · Irimi | Relación entre el primer paso y la transferencia de manos. Recorrer F043–F067 desde el perfil con el plano de manos. |
+| F075 · Kuzushi | Si el cuerpo de uke responde de forma creíble y se puede distinguir la pérdida de equilibrio. |
+| F099 · Ikkyo | Trayectoria del codo y la muñeca respecto a las caderas y al avance de tori. |
+| F134 · Descenso | Continuidad del contacto y sucesión de apoyos de uke y tori. |
+| F173 · Osae | Relación del brazo con el hombro, posición de las rodillas y espacio entre ambos cuerpos. Comparar la vista cenital y la oblicua. |
+| F266 · Zanshin | Momento de liberar el contacto, recuperación de la base, espacio y orientación final de ambos. |
+
+Para registrar una corrección basta con elegir el lado y el fotograma y pulsar **Anotar**. Es útil indicar qué figura o mano se debe seguir, qué se ve y qué tendría que ocurrir antes o después. Las etiquetas muestran proximidad geométrica. El juego no mide presión, reparto de carga, dolor, estabilidad ni seguridad articular. El ensayo comprueba si el jugador recuerda una secuencia y reconoce una señal visual. El margen de diez fotogramas para pulsar 1 es una decisión de juego. La validación técnica corresponde al instructor.

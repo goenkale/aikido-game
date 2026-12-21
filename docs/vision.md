@@ -50,10 +50,19 @@ Girar el estanque media vuelta resultaba insuficiente. Se podía repetir la mism
 
 En cada parada se compara solo la longitud de la curva de la luz tras el pivote. Al final se pueden reproducir las dos curvas a igual velocidad y detenerse en la primera llegada. Se usa una planta a escala para que el acortamiento de la perspectiva no distorsione la comparación. Haber elegido otro ángulo, haberse situado a distinta distancia o haber rectificado el rumbo también afecta al resultado. Los dos intentos son experiencias propias, con esas diferencias y sin una solución ideal superpuesta.
 
+### Ikkyo Omote · De observar a elegir cuándo entrar
+
+El laboratorio ensaya una sola técnica desde katatedori antes de ampliar el repertorio. La unidad que debe poder corregir el instructor es la relación de dos cuerpos en un instante. Una observación guarda también el lado y el punto de vista. Así se puede comparar la misma transición de manos desde el perfil y desde arriba sin cambiar el tiempo.
+
+La primera pasada liga cuatro decisiones a movimientos visibles. La segunda retira el aviso de la tecla y conserva las pausas. La última abre un intervalo breve para reconocer el agarre y ejecutar la secuencia completa con 1. La flecha derecha es una convención de la secuencia para ambos lados. El ensayo se puede repetir a ritmo lento y no modifica los logros de la campaña.
+
+Antes de incorporar un aprendizaje persistente, el instructor debe revisar ambos lados, el encadenamiento sin pausas y los apoyos. Después de corregir las poses interesa observar si el jugador identifica el momento de entrada aunque varíe la aproximación de uke. Solo con ese modelo contrastado tiene sentido compartir controles y esqueleto con otra técnica.
+
 ## Criterios para probar con personas
 
 - **Muelle.** ¿Se puede encender el primer farol sin leer el cuaderno? En el siguiente, ¿explica el jugador qué le hizo cambiar el momento de entrada?
 - **Pabellón.** Después del cambio de extremo, ¿reconoce si la luz va hacia delante o hacia atrás respecto al personaje? ¿Evita anticipar ante un amago?
 - **Estanque.** Antes del tercer recorrido de vuelta, pedir una predicción sobre la curva entre las dos flores. Después de ver ambas, preguntar qué cambiaría en la siguiente entrada y dejarle cruzar de nuevo.
+- **Ikkyo.** ¿En qué fotograma parece que cambia el control del brazo? ¿Se comprende la respuesta de uke desde ambos lados? Después de una pasada guiada, ¿se recuerda el orden y se reconoce el agarre a velocidad normal?
 
 Estas pruebas siguen pendientes. Los resultados automáticos verifican el funcionamiento de las reglas. Para valorar el aprendizaje se necesita observar a personas jugando.
