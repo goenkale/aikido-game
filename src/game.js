@@ -222,6 +222,7 @@ Maai.game = (() => {
             ["trail", "La estela", "lotus"],
             ["book", "Cuaderno", "book"],
             ["options", "Ajustes", "gear"],
+            ["ikkyo", "Laboratorio de Ikkyo", "lotus"],
           ];
         case "wave":
           return [
@@ -462,6 +463,7 @@ Maai.game = (() => {
       }
     }
     pause() {
+      if (this.screen === "lab") this.study.running = false;
       if (this.screen === "play") {
         this.go("paused");
         this.sound("move");
@@ -471,6 +473,23 @@ Maai.game = (() => {
       const d = this.data,
         g = this.level;
       if (!id) return;
+      if (id === "ikkyo" && this.screen === "home") {
+        this.study = new Maai.study.Study(d.slow);
+        this.go("lab");
+        this.sound("select");
+        return;
+      }
+      if (this.screen === "lab" && id !== "sound") {
+        if (id === "back" && !this.study.help) {
+          if (this.study.trial) this.study.activate("trial");
+          else {
+            this.study = null;
+            this.go("home");
+            this.selected = this.items.findIndex(([key]) => key === "ikkyo");
+          }
+        } else this.study.activate(id);
+        return;
+      }
       if (this.screen === "farewell" && (id === "summary" || id === "back")) {
         this.go("result");
         return;
@@ -597,6 +616,7 @@ Maai.game = (() => {
     }
     tick(dt) {
       this.clock += dt;
+      if (this.screen === "lab") return this.study.tick(dt);
       if (this.reviewing) {
         this.review.tick(dt);
         return;

@@ -96,6 +96,54 @@ if (process.argv.includes("--trail")) {
   console.log(filename, "· La estela OK");
   return;
 }
+function laboratory() {
+  touch(390, 260);
+  lift();
+  label(/Laboratorio de Katatedori/);
+  key("ArrowDown");
+  label(/Fotograma 37\./);
+  shot("ikkyo-grip");
+  key("ArrowDown");
+  key("ArrowDown");
+  label(/Fotograma 75\./);
+  shot("ikkyo");
+  key("KeyZ");
+  key("KeyG");
+  key("KeyG");
+  label(/Manos\. Contacto/);
+  shot("ikkyo-detail");
+  key("KeyG");
+  shot("ikkyo-track");
+  key("KeyG");
+  key("KeyZ");
+  key("KeyZ");
+  key("KeyV");
+  key("KeyV");
+  key("KeyV");
+  key("KeyG");
+  key("KeyL");
+  touch(40, 190);
+  lift();
+  label(/izquierda.*Cenital.*Apoyos.*Fotograma 173\./);
+  shot("ikkyo-osae");
+  key("KeyH");
+  label(/Reproducir/);
+  shot("ikkyo-help");
+  key("Escape");
+  key("KeyE");
+  key("Space");
+  until(/Pulsa ↑/);
+  shot("ikkyo-trial");
+  key("Escape");
+  label(/Fotograma 173\./);
+  key("Escape");
+  label(/Laboratorio de Ikkyo/);
+}
+laboratory();
+if (process.argv.includes("--lab")) {
+  console.log(filename, "· Ikkyo Omote OK");
+  return;
+}
 touch(117, 221);
 lift();
 label(/chaqueta/);

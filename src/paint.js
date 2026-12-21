@@ -194,6 +194,7 @@ Maai.paint = (() => {
     return "";
   }
   function draw(p, app) {
+    if (app.screen === "lab") return Maai.lab.draw(p, app);
     const { box, poly, grad, line, glow, ctx, oval, sparkle } = p;
     const {
       screen,
@@ -585,7 +586,15 @@ Maai.paint = (() => {
         true,
       );
       title(p, 27, 29);
-      for (let i = 0; i < items.length; i++) row(i, 46, 106 + 21 * i, 164, 20);
+      for (let i = 0; i < items.length - 1; i++)
+        row(i, 46, 106 + 21 * i, 164, 20);
+      const labSelected = selected === items.length - 1;
+      brush(p, 288, 247, 193, 29, labSelected);
+      icon(p, "lotus", 303, 261, labSelected ? ivory : gold);
+      text(p, "IKKYO OMOTE", 322, 258, ivory, "left", 2, 1);
+      box(425, 254, 45, 15, labSelected ? ink : "#973622");
+      text(p, "LAB", 448, 258, gold, "center", 2, 1);
+      hit("ikkyo", 285, 247, 199, 30);
       keys(35, 262, "↑ ↓", "Elegir");
       keys(114, 262, "Enter", "Confirmar");
       music(app.fullscreen ? 463 : 492, 20);

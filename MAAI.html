@@ -8,6 +8,7 @@
       content="width=device-width, initial-scale=1, viewport-fit=cover"
     />
     <meta name="theme-color" content="#100e20" />
+    <link rel="icon" href="data:," />
     <meta
       name="description"
       content="Un juego de Aikido en pixel art. Aprende a leer la distancia de tu pareja para encender los faroles de la bahía."
@@ -55,6 +56,117 @@
         -webkit-touch-callout: none;
         outline: none;
       }
+      dialog {
+        color: #ffefc8;
+        background: #1c152b;
+        border: 1px solid #ca8156;
+        width: min(580px, 93vw);
+        max-height: 90dvh;
+        padding: 18px 22px;
+        font-size: 15px;
+        overscroll-behavior: contain;
+      }
+      dialog::backdrop {
+        background: #100c20b8;
+      }
+      @media (max-height: 480px) {
+        #notes {
+          padding: 10px 14px;
+          max-height: 94dvh;
+          font-size: 14px;
+        }
+        #notes h2 {
+          font-size: 1.04rem;
+        }
+        #notes p,
+        #notes small {
+          margin: 5px 0;
+        }
+        #notes textarea {
+          height: 60px;
+          margin: 5px 0;
+        }
+      }
+      dialog h2 {
+        margin: 0;
+        font:
+          600 1.2rem Georgia,
+          serif;
+      }
+      dialog p {
+        margin: 0.6em 0;
+        line-height: 1.4;
+        color: #ffd082;
+      }
+      dialog button {
+        border: 1px solid #915854;
+        background: #32243b;
+        color: inherit;
+        font: inherit;
+        min-height: 38px;
+        padding: 6px 12px;
+        cursor: pointer;
+      }
+      dialog button:hover {
+        border-color: #ffd082;
+      }
+      dialog header,
+      dialog footer {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      dialog header {
+        justify-content: space-between;
+      }
+      dialog small {
+        display: block;
+        margin: 10px 0;
+        color: #e3cabb;
+      }
+      dialog textarea {
+        width: 100%;
+        margin: 8px 0;
+        padding: 10px;
+        display: block;
+        background: #110d1c;
+        color: inherit;
+        border: 1px solid #a87c66;
+        font: 16px/1.3 system-ui;
+        resize: vertical;
+      }
+      dialog ol {
+        list-style: none;
+        padding: 0;
+        margin: 0;
+      }
+      dialog li {
+        border-top: 1px solid #724951;
+        padding: 10px 0;
+      }
+      dialog li div {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        justify-content: space-between;
+      }
+      dialog button:disabled {
+        opacity: 0.55;
+        cursor: default;
+      }
+      dialog li p {
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        color: inherit;
+      }
+      #save-note {
+        background: #b33120;
+        color: white;
+      }
+      #note-result {
+        color: #8df5cb;
+      }
       .sr {
         position: absolute;
         width: 1px;
@@ -99,10 +211,31 @@
         Espacio y suelta al recuperar el apoyo. En La estela, camina con las
         cuatro flechas o toca un destino. Z deshace unos pasos. R repite la
         jugada y C salta al momento clave. Escape abre la pausa y M alterna el
-        sonido.
+        sonido. En el laboratorio de Ikkyo pulsa Espacio para reproducir,
+        izquierda y derecha para recorrer fotogramas, arriba y abajo para
+        cambiar de fase y H para conocer los demás controles.
       </p>
       <div class="sr" id="status" role="status" aria-live="polite"></div>
       <aside>Gira el dispositivo para ver el muelle a mayor tamaño.</aside>
+      <dialog id="notes" aria-labelledby="notes-title">
+        <header>
+          <h2 id="notes-title">Ikkyo Omote · Revisión del instructor</h2>
+          <button type="button" id="close-notes">Volver</button>
+        </header>
+        <p id="note-frame"></p>
+        <label for="comment">¿Qué cambiarías en este momento?</label>
+        <textarea id="comment" rows="3" maxlength="1600" autofocus></textarea>
+        <footer>
+          <button id="save-note" type="button">Guardar nota</button>
+          <button id="export-notes" type="button">Descargar notas</button>
+        </footer>
+        <small
+          >Las notas se quedan en este navegador. Descárgalas para compartirlas
+          o conservar una copia.</small
+        >
+        <p id="note-result" role="status"></p>
+        <ol id="note-list"></ol>
+      </dialog>
       <noscript>Activa JavaScript para jugar.</noscript>
     </main>
     <script>
@@ -4005,6 +4138,7 @@ Maai.ui = (() => {
     "·": "00000003030000",
     "/": "01010204081010",
     "?": "0e110102040004",
+    "¿": "0400040810110e",
     "!": "01010101010001",
     "¡": "01000101010101",
     "+": "0004041f040400",
@@ -5608,6 +5742,2090 @@ Maai.garden = (() => {
 })();
 </script>
     <script>
+// src/rig.js
+"use strict";
+globalThis.Maai ??= {};
+
+// Coordinates in cm. Y is height, X is the initial line of attack, Z is
+// tori's right. Only the renderer knows the position of the observer.
+Maai.rig = (() => {
+  const rad = Math.PI / 180;
+  const up = [0, 1, 0];
+  const add = (a, b, k = 1) => [
+    a[0] + k * b[0],
+    a[1] + k * b[1],
+    a[2] + k * b[2],
+  ];
+  const sub = (a, b) => add(a, b, -1);
+  const mul = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const cross = (a, b) => [
+    a[1] * b[2] - a[2] * b[1],
+    a[2] * b[0] - a[0] * b[2],
+    a[0] * b[1] - a[1] * b[0],
+  ];
+  const norm = (a) => Math.sqrt(dot(a, a));
+  const unit = (a) => mul(a, 1 / Math.max(1e-8, norm(a)));
+  const lerp = (a, b, t) => add(a, sub(b, a), t);
+  const clamp = (x, lo, hi) => Math.max(lo, Math.min(x, hi));
+  function ramp(t, a, b) {
+    const x = clamp((t - a) / (b - a), 0, 1);
+    return x * x * (3 - 2 * x);
+  }
+  function direction(angle, elevation = 0) {
+    const a = angle * rad,
+      e = elevation * rad;
+    return [Math.cos(a) * Math.cos(e), Math.sin(e), Math.sin(a) * Math.cos(e)];
+  }
+  // Shape-preserving Hermite curves. Two equal keys lock a foot in place
+  // even when a large stride precedes or follows the hold.
+  function track(keys) {
+    const slope = (i, j) =>
+      (keys[i + 1][j] - keys[i][j]) / (keys[i + 1][0] - keys[i][0]);
+    const v = keys.map((row, i) =>
+      row.map((_, j) => {
+        if (!i || i === keys.length - 1) return 0;
+        const a = slope(i - 1, j),
+          b = slope(i, j);
+        return a * b > 0 ? (2 * a * b) / (a + b) : 0;
+      }),
+    );
+    return (frame) => {
+      if (frame <= keys[0][0]) return keys[0].slice(1);
+      const i = keys.findIndex((row) => row[0] >= frame);
+      if (i < 0) return keys.at(-1).slice(1);
+      const a = keys[i - 1],
+        b = keys[i],
+        h = b[0] - a[0],
+        u = (frame - a[0]) / h,
+        w = u * u * (3 - 2 * u);
+      const result = [];
+      for (let j = 1; j < b.length; j++)
+        result.push(
+          a[j] +
+            (b[j] - a[j]) * w +
+            h * u * (1 - u) * ((1 - u) * v[i - 1][j] - u * v[i][j]),
+        );
+      return result;
+    };
+  }
+  // Intersect two spheres and pick the point on their circle that faces
+  // the pole. Unlike linear interpolation of all joints, this keeps bones
+  // the same length between keys and also works when seeking backwards.
+  function bend(start, end, pole, a, b) {
+    const offset = sub(end, start),
+      d = Math.max(0.001, norm(offset)),
+      axis = mul(offset, 1 / d);
+    const along = (a * a - b * b + d * d) / (2 * d);
+    const out = unit(add(pole, axis, -dot(pole, axis)));
+    return add(
+      add(start, axis, along),
+      out,
+      Math.sqrt(Math.max(0, a * a - along * along)),
+    );
+  }
+  function axes(yaw, pitch, roll = 0) {
+    const forward = direction(yaw, -pitch),
+      side = direction(yaw + 90),
+      vertical = cross(side, forward);
+    const right = add(
+      mul(side, Math.cos(roll * rad)),
+      vertical,
+      -Math.sin(roll * rad),
+    );
+    return { forward, right, up: cross(right, forward) };
+  }
+  function body([x, y, z, yaw, pitch, roll, look, nod], feet, twist = 0) {
+    const basis = axes(yaw, pitch, roll);
+    const hip = [x, y, z],
+      chest = add(hip, basis.up, 51);
+    const skull = axes(yaw + look, nod);
+    const gaze = add(
+      mul(skull.forward, Math.cos(twist * rad)),
+      skull.right,
+      Math.sin(twist * rad),
+    );
+    skull.forward = gaze;
+    skull.right = cross(gaze, skull.up);
+    const neck = add(chest, basis.up, 9);
+    const head = add(add(neck, skull.up, 11), skull.forward, 3);
+    const legs = [],
+      shoulders = [];
+    for (const s of [-1, 1]) {
+      const foot = feet[(s + 1) / 2];
+      const root = add(hip, direction(yaw + 90), s * 10);
+      const pole = direction(yaw + 0.6 * (foot.yaw - yaw) + s * 9);
+      const knee = bend(root, foot.ankle, pole, 44, 43);
+      legs.push({ root, knee, ...foot });
+      shoulders.push(add(chest, basis.right, s * 18));
+    }
+    return { hip, chest, neck, head, basis, skull, shoulders, legs, arms: [] };
+  }
+  // Toe is the point about which the heel lifts. The support at a
+  // kneeling pose can therefore move from sole to toe to instep.
+  function foot([x, z, yaw, tilt, lift]) {
+    const f = direction(yaw),
+      angle = tilt * rad;
+    const toe = add([x, lift + 4, z], f, 17);
+    const ankle = add(
+      [x, lift + 7 + 17 * Math.sin(angle), z],
+      f,
+      17 * (1 - Math.cos(angle)),
+    );
+    return { ankle, toe, yaw, tilt, lift };
+  }
+  function arm(actor, i, palm, pole, grip = 0, brace = 0, ahead) {
+    const shoulder = actor.shoulders[i];
+    let elbow = bend(shoulder, palm, pole, 32, 34);
+    let wrist = lerp(elbow, palm, 27 / 34);
+    if (brace > 0) {
+      // As the support hand plants, flex at the wrist, not through the mat.
+      const palmAxis = unit(
+        lerp(unit(sub(palm, wrist)), add(ahead, up, -0.32), brace),
+      );
+      wrist = add(palm, palmAxis, -7);
+      elbow = bend(shoulder, wrist, pole, 32, 27);
+    }
+    return (actor.arms[i] = { shoulder, elbow, wrist, palm, grip });
+  }
+  // Reflect every joint, swapping the anatomical sides. Reflecting the
+  // final canvas would also flip the scene, light and annotations.
+  function reflect(actor) {
+    const flip = (v) => [v[0], v[1], -v[2]];
+    const basis = ({ forward, up, right }) => ({
+      forward: flip(forward),
+      up: flip(up),
+      right: mul(flip(right), -1),
+    });
+    const mirror = (part, keys) => {
+      const result = { ...part };
+      for (const key of keys) result[key] = flip(part[key]);
+      return result;
+    };
+    return {
+      ...mirror(actor, ["hip", "chest", "neck", "head"]),
+      basis: basis(actor.basis),
+      skull: basis(actor.skull),
+      shoulders: actor.shoulders.map(flip).reverse(),
+      arms: actor.arms
+        .map((a) => mirror(a, ["shoulder", "elbow", "wrist", "palm"]))
+        .reverse(),
+      legs: actor.legs
+        .map((l) => ({
+          ...mirror(l, ["root", "knee", "ankle", "toe"]),
+          yaw: -l.yaw,
+        }))
+        .reverse(),
+    };
+  }
+  return {
+    reflect,
+    rad,
+    up,
+    add,
+    sub,
+    mul,
+    dot,
+    cross,
+    norm,
+    unit,
+    lerp,
+    clamp,
+    ramp,
+    direction,
+    track,
+    bend,
+    axes,
+    body,
+    foot,
+    arm,
+  };
+})();
+</script>
+    <script>
+// src/ikkyo.js
+"use strict";
+Maai.ikkyo = (() => {
+  const {
+    track,
+    add,
+    mul,
+    sub,
+    lerp,
+    unit,
+    bend,
+    reflect,
+    up,
+    clamp,
+    ramp,
+    direction,
+    body,
+    foot,
+    arm,
+  } = Maai.rig;
+  const fps = 30,
+    last = 324;
+  // start, representative frame for review, name and a question for the instructor
+  const phases = [
+    [0, 0, "Kamae", "¿Cómo ves la guardia y la distancia inicial?"],
+    [15, 37, "Katatedori", "¿Se cierra la mano sobre la muñeca adecuada?"],
+    [43, 58, "Irimi", "¿Coinciden el paso y el cambio de manos?"],
+    [65, 75, "Kuzushi", "¿Se aprecia el desequilibrio de uke?"],
+    [83, 99, "Ikkyo", "¿Cómo se relacionan el codo y el avance de tori?"],
+    [112, 134, "Descenso", "¿Cuándo reciben el peso la mano y las rodillas?"],
+    [154, 173, "Osae", "¿Dónde quedan la muñeca, el codo y las rodillas?"],
+    [195, 266, "Zanshin", "¿Hay espacio y atención al soltar y levantarse?"],
+  ].map(([start, mark, name, note]) => ({ start, mark, name, note }));
+
+  // Once uke turns, author the rests in the new frame of reference.
+  // a = across the shoulders, b = towards the head, relative to uke's
+  // pelvis on the mat. The approach is written in world coordinates.
+  const forward = direction(-60),
+    right = direction(30);
+  function ground(a, b) {
+    const [x, , z] = add(add([85, 0, -55], right, a), forward, b);
+    return [x, z];
+  }
+  function rest(t, a, h, b, ...angles) {
+    const [x, z] = ground(a, b);
+    return [t, x, h, z, ...angles];
+  }
+  function step(t, a, b, ...angles) {
+    return [t, ...ground(a, b), ...angles];
+  }
+
+  // Pelvis, facing, inclination, shoulder roll, gaze and head inclination.
+  const tori = track([
+    [0, -70, 88, 0, -24, 3, 0, 24, 3],
+    [16, -70, 87, 0, -24, 3, 0, 24, 3],
+    [37, -69, 86, 0, -23, 4, 0, 23, 6],
+    [45, -63, 83, 2, -14, 5, 0, 12, 10],
+    [57, -46, 79, 10, 5, 6, 0, -7, 4],
+    [68, -37, 85, 11, 6, 5, -2, -10, 0],
+    [75, -33, 87, 9, 2, 6, -3, -9, 0],
+    [86, -26, 83, 8, -21, 9, -2, -4, 12],
+    [98, -13, 80, -4, -43, 12, 1, 1, 22],
+    [110, 5, 76, -31, -53, 19, 3, -2, 31],
+    rest(120, -57, 72, -39, -57, 34, 3, 0, 40),
+    rest(131, -57, 59, -23, -60, 45, 2, 0, 50),
+    rest(143, -57, 44, -14, -60, 49, 1, 0, 54),
+    rest(157, -57, 30, -12, -60, 47, 0, 0, 51),
+    rest(169, -57, 30, -12, -60, 46, 0, 0, 53),
+    rest(187, -57, 30, -12, -60, 46, 0, 0, 53),
+    rest(197, -57, 31, -12, -60, 31, 0, 9, 40),
+    rest(209, -57, 45, -7, -60, 5, 0, 26, 22),
+    rest(218, -61, 53, -1, -48, 5, 0, 30, 23),
+    rest(236, -68, 57, 4, -24, 14, 0, 41, 20),
+    rest(254, -77, 83, 4, 4, 6, 0, 20, 16),
+    rest(270, -96, 86, -10, 8, 4, 0, 16, 12),
+    rest(287, -112, 82, -23, 8, 3, 0, 20, 6),
+    rest(304, -127, 87, -35, 6, 3, 0, 24, 3),
+    rest(last, -127, 88, -35, 6, 3, 0, 24, 3),
+  ]);
+  const uke = track([
+    [0, 101, 88, 0, 202, 3, 0, -22, 3],
+    [13, 101, 87, 0, 202, 3, 0, -22, 3],
+    [26, 71, 79, 0, 202, 5, -2, -22, 7],
+    [34, 50, 82, 0, 203, 6, -2, -23, 8],
+    [43, 51, 86, 0, 203, 5, 0, -23, 5],
+    [54, 51, 86, 0, 207, 4, 1, -25, 5],
+    [67, 54, 87, -1, 205, -1, 7, -23, 1],
+    [75, 57, 87, -2, 207, -5, 11, -21, -4],
+    [85, 57, 85, -6, 226, 9, 10, -16, 10],
+    [98, 64, 80, -19, 268, 33, 8, -14, 23],
+    [110, 73, 71, -34, 290, 51, 5, 0, 38],
+    [121, 79, 56, -48, 298, 65, 4, 0, 52],
+    rest(134, 0, 33, -1, 300, 75, 3, 0, 68),
+    rest(146, 0, 16, 0, 300, 86, 1, 0, 82),
+    rest(155, 0, 12, 0, 300, 90, 0, 0, 90),
+    rest(195, 0, 12, 0, 300, 90, 0, 0, 90),
+    rest(207, 0, 18, -1.5, 300, 78, 0, 0, 56),
+    rest(223, 0, 39, -11, 300, 60, 0, 0, 46),
+    rest(237, 0, 49, -36, 300, 34, 0, 0, 29),
+    rest(248, 1, 51, -45, 291, 8, 0, -35, 14),
+    rest(264, 8, 59, -42, 257, 14, 0, -40, 10),
+    rest(281, 17, 82, -36, 229, 6, 0, -20, 7),
+    rest(300, 34, 87, -35, 232, 3, 0, -22, 3),
+    rest(last, 34, 88, -35, 232, 3, 0, -22, 3),
+  ]);
+
+  // Flat ankle position, foot direction, heel angle and floor clearance.
+  const tFeet = [
+    track([
+      [0, -95, -11, -53, 0, 0],
+      [53, -95, -11, -53, 0, 0],
+      [65, -56, -19, -34, 10, 7],
+      [79, -21, -25, -44, 0, 0],
+      [114, -21, -25, -44, 0, 0],
+      [121, 5, -54, -52, 18, 6],
+      step(128, -70, -51, -60, 0, 0),
+      step(135, -70, -51, -60, 55, 0),
+      step(155, -70, -51, -60, 176, 0),
+      step(201, -70, -51, -60, 176, 0),
+      step(217, -70, -51, -60, 90, 0),
+      step(218, -70, -51, -60, 90, 0),
+      step(233, -55, 12, -7, 23, 10),
+      step(242, -53, 21, 20, 0, 0),
+      step(257, -53, 21, 20, 0, 0),
+      step(270, -95, 20, 3, 10, 7),
+      step(283, -152, -24, -21, 0, 0),
+    ]),
+    track([
+      [0, -45, 11, 0, 0, 0],
+      [42, -45, 11, 0, 0, 0],
+      [48, -24, 27, 6, 4, 4],
+      [53, -9, 28, 0, 0, 0],
+      [81, -9, 28, 0, 0, 0],
+      [90, -9, 28, -34, 0, 0],
+      [98, -11, -6, -53, 18, 8],
+      step(114, -44, -51, -60, 0, 0),
+      step(121, -44, -51, -60, 0, 0),
+      step(136, -44, -51, -60, 90, 0),
+      step(155, -44, -51, -60, 176, 0),
+      step(201, -44, -51, -60, 176, 0),
+      step(217, -44, -51, -60, 90, 0),
+      step(242, -44, -51, -60, 90, 0),
+      step(250, -67, -28, 3, 24, 8),
+      step(256, -84, -21, 30, 0, 0),
+      step(283, -84, -21, 30, 0, 0),
+      step(293, -94, -37, 30, 8, 6),
+      step(302, -102, -46, 30, 0, 0),
+    ]),
+  ];
+  const uFeet = [
+    track([
+      [0, 76, 11, 180, 0, 0],
+      [11, 76, 11, 180, 0, 0],
+      [18, 47, 14, 180, 0, 6],
+      [26, 32, 14, 180, 0, 0],
+      [75, 32, 14, 180, 0, 0],
+      [96, 32, 14, 275, 0, 0],
+      [110, 32, 14, 300, 82, 0],
+      [130, 32, 14, 300, 100, 0],
+      step(141, -13, -118, 300, 155, 4),
+      step(150, -13, -120, 300, 176, 0),
+      step(223, -13, -120, 300, 176, 0),
+      step(239, -13, -120, 300, 96, 0),
+      step(242, -13, -120, 300, 96, 0),
+      step(255, -25, -63, 228, 35, 12),
+      step(265, -12, -45, 210, 0, 0),
+      step(284, -12, -45, 210, 0, 0),
+      step(292, 0, -46, 210, 10, 5),
+      step(300, 9, -46, 210, 0, 0),
+    ]),
+    track([
+      [0, 126, -11, 230, 0, 0],
+      [18, 126, -11, 230, 0, 0],
+      [26, 126, -11, 230, 25, 0],
+      [34, 103, -13, 230, 16, 5],
+      [42, 78, -11, 230, 0, 0],
+      [78, 78, -11, 230, 0, 0],
+      [87, 86, -30, 260, 5, 7],
+      [98, 89, -45, 287, 0, 0],
+      [106, 89, -45, 287, 0, 0],
+      step(121, 23, -53, 296, 60, 8),
+      step(134, 18, -100, 300, 115, 3),
+      step(150, 13, -120, 300, 176, 0),
+      step(223, 13, -120, 300, 176, 0),
+      step(240, 13, -120, 300, 96, 0),
+      step(265, 13, -120, 300, 96, 0),
+      step(275, 44, -73, 268, 37, 11),
+      step(283, 59, -24, 261, 0, 0),
+    ]),
+  ];
+
+  // The receiving arm leads the whole phrase. First, the palm closes on
+  // tori's wrist. Then the wrist and elbow become the two shared targets.
+  const contact = track([
+    [33, -19, 107, 15],
+    [41, -19, 107, 15],
+    [51, -11, 116, 11],
+    [63, -2, 140, 11],
+    [74, 1, 154, 7],
+    [83, 5, 144, -20],
+    [98, 2, 108, -60],
+    [110, 13, 87, -88],
+    rest(123, -76, 57, 40),
+    rest(136, -79, 29, 52),
+    rest(156, -82, 6, 56),
+    rest(202, -82, 6, 56),
+    rest(214, -53, 5, 52),
+    rest(222, -31, 5, 38),
+  ]);
+  const pole = track([
+    [0, 0, -1, 0.3],
+    [38, 0, -1, 0.3],
+    [54, 0, -0.6, 1],
+    [68, 0, 0.6, 1],
+    [80, 0, 1, 0.55],
+    [100, 0, 1, 0.15],
+    [116, 0, 1, 0.4],
+    [148, 0, 0.12, 1],
+    [200, 0, 0.12, 1],
+    [217, -0.4, 0, 1],
+    [239, 0, -1, 0.4],
+  ]);
+  const free = track([
+    [0, 32, -40, 0],
+    [33, 18, -53, 0],
+    [66, 14, -55, 5],
+    [80, 17, -52, 12],
+    [99, 34, -44, 14],
+    [119, 23, -42, 5],
+    [145, 30, -15, 14],
+    [163, 21, -10, 2],
+    [215, 21, -10, 2],
+    [249, 32, -45, 1],
+    [295, 32, -40, 0],
+  ]);
+  const elbowCatch = track([
+    [50, 0, 0, 0],
+    [55, 4, 0, 7],
+    [59, 5, 2, 7],
+    [67, 0, 0, 0],
+  ]);
+  // Offset of tori's palm on the outside of the sleeve. The palm
+  // passes from below uke's upper arm to the top as the elbow turns.
+  const roll = track([
+    [57, -1, -0.5, 0.5],
+    [75, -1, -0.8, 0.6],
+    [89, -1, 0, 1],
+    [103, -0.4, 0.6, 1],
+    [128, 0, 1, 0.5],
+    [153, 0, 1, 0],
+  ]);
+  const support = track([
+    rest(121, 33, 5, 46),
+    rest(139, 33, 5, 46),
+    rest(157, 27, 5, 70),
+    rest(194, 27, 5, 70),
+    rest(211, 32, 5, 47),
+    rest(230, 32, 5, 47),
+  ]);
+  function guard(actor, i, [f, h, s]) {
+    const { forward, right } = actor.basis;
+    return add(
+      add(add(actor.shoulders[i], unit([forward[0], 0, forward[2]]), f), up, h),
+      right,
+      i ? s : -s,
+    );
+  }
+  function pose(frame, mirror = false) {
+    const f = clamp(frame, 0, last);
+    const t = body(
+      tori(f),
+      tFeet.map((fn) => foot(fn(f))),
+    );
+    const u = body(
+      uke(f),
+      uFeet.map((fn) => foot(fn(f))),
+      72 * ramp(f, 126, 150) * (1 - ramp(f, 196, 219)),
+    );
+    const grip = ramp(f, 30, 35) * (1 - ramp(f, 49, 61));
+    const hold = ramp(f, 36, 49) * (1 - ramp(f, 187, 201));
+    const control = ramp(f, 51, 67) * (1 - ramp(f, 189, 204));
+    const engaged = ramp(f, 22, 33) * (1 - ramp(f, 219, 241));
+    const uPalm = lerp(guard(u, 0, [45, -30, -15]), contact(f), engaged);
+    const active = arm(u, 0, uPalm, pole(f), grip);
+    const hand = lerp(
+      guard(u, 1, free(f)),
+      support(f),
+      ramp(f, 107, 130) * (1 - ramp(f, 218, 244)),
+    );
+    arm(
+      u,
+      1,
+      hand,
+      lerp(
+        add(mul(u.basis.right, 0.65), [0, -1, 0.8]),
+        add(right, forward, -0.5),
+        ramp(f, 121, 147) * (1 - ramp(f, 202, 230)),
+      ),
+      0,
+      ramp(f, 121, 129) * (1 - ramp(f, 140, 152)) +
+        ramp(f, 196, 209) * (1 - ramp(f, 217, 225)),
+      forward,
+    );
+    const catchPoint = add(active.wrist, [-3, 4, -2]);
+    const direct = add(active.elbow, unit(roll(f)), 11);
+    const connect = add(
+      lerp([-19, 107, 15], active.palm, ramp(f, 32, 33)),
+      up,
+      -4,
+    );
+    const out = add(mul(t.basis.right, 0.55), [0, -1, 0]);
+    const bent = bend(t.shoulders[1], connect, out, 32, 27);
+    const palm = add(connect, unit(sub(connect, bent)), 7);
+    const lead = lerp(palm, guard(t, 1, [46, -30, -6]), ramp(f, 163, 193));
+    const guide = lerp(guard(t, 0, [31, -41, 2]), catchPoint, hold);
+    arm(t, 0, guide, add(mul(t.basis.right, -0.55), [0, -1, 0]), hold);
+    arm(
+      t,
+      1,
+      add(lerp(lead, direct, control), elbowCatch(f)),
+      out,
+      0.5 * control,
+    );
+    return {
+      t: mirror ? reflect(t) : t,
+      u: mirror ? reflect(u) : u,
+      mirror,
+      frame: f,
+      grip,
+      hold,
+      control,
+    };
+  }
+  return { fps, last, phases, pose };
+})();
+</script>
+    <script>
+// src/relief.js
+"use strict";
+// A tiny opaque, flat-shaded renderer at the game's native resolution.
+// Adjacent parts can cross in any view, including when both hands overlap.
+// The depth buffer (in screen pixels) also determines where to ink a seam.
+Maai.relief = (() => {
+  const { W, H, surface } = Maai.pixel;
+  const { add, sub, unit, cross, dot } = Maai.rig;
+  const { floor, ceil, min, max, cos, sin, PI, abs, sqrt } = Math;
+  const area = W * H;
+  const depth = new Float32Array(area);
+  const parts = new Uint8Array(area);
+  const dark = new Uint32Array(area);
+  let layer, ctx, frame, rgba;
+
+  function palette(colors) {
+    return colors.split(" ").map((hex) => {
+      const n = parseInt(hex, 16);
+      return new Uint32Array(Uint8Array.of(n >> 16, n >> 8, n, 255).buffer)[0];
+    });
+  }
+  const [ink] = palette("150f22");
+  function begin(project) {
+    if (!layer) {
+      layer = surface();
+      ctx = layer.getContext("2d");
+      frame = ctx.createImageData(W, H);
+      rgba = new Uint32Array(frame.data.buffer);
+    }
+    depth.fill(-Infinity);
+    parts.fill(0);
+    rgba.fill(0);
+    let id = 1;
+    const seam = () => id++;
+
+    function face(a, b, c, colors, shade = 0) {
+      const dx = b[0] - a[0],
+        dy = b[1] - a[1],
+        dz = b[2] - a[2];
+      const ex = c[0] - a[0],
+        ey = c[1] - a[1],
+        ez = c[2] - a[2];
+      const nz = dx * ey - dy * ex;
+      if (abs(nz) < 0.001) return;
+      const x0 = max(1, ceil(min(a[0], b[0], c[0]))),
+        x1 = min(W - 2, floor(max(a[0], b[0], c[0])));
+      const y0 = max(1, ceil(min(a[1], b[1], c[1]))),
+        y1 = min(H - 2, floor(max(a[1], b[1], c[1])));
+      if (x0 > x1 || y0 > y1) return;
+      const nx = dy * ez - dz * ey,
+        ny = dz * ex - dx * ez;
+      const light =
+        ((nz < 0 ? -1 : 1) * (0.46 * nx - 0.8 * ny + 0.38 * nz)) /
+        sqrt(nx * nx + ny * ny + nz * nz);
+      const ix =
+        (light < -0.46
+          ? 0
+          : light < -0.1
+            ? 1
+            : light < 0.29
+              ? 2
+              : light < 0.68
+                ? 3
+                : 4) + shade;
+      const color = colors[max(0, min(colors.length - 1, ix))];
+      const sx = ey / nz,
+        tx = -dy / nz;
+      for (let y = y0; y <= y1; y++) {
+        let s = sx * (x0 - a[0]) - (ex * (y - a[1])) / nz;
+        let t = tx * (x0 - a[0]) + (dx * (y - a[1])) / nz;
+        for (let x = x0, i = y * W + x; x <= x1; x++, i++, s += sx, t += tx) {
+          if (s < -0.00001 || t < -0.00001 || s + t > 1.00001) continue;
+          const z = a[2] + s * dz + t * ez;
+          if (z > depth[i]) {
+            depth[i] = z;
+            parts[i] = id;
+            rgba[i] = color;
+            dark[i] = colors[0];
+          }
+        }
+      }
+    }
+    function quad(a, b, c, d, palette, shade = 0) {
+      const A = project(a),
+        B = project(b),
+        C = project(c),
+        D = project(d);
+      face(A, B, C, palette, shade);
+      face(C, D, A, palette, shade);
+    }
+
+    // Each row describes the center, half width, half depth and optional
+    // fluting of a cross section. The same primitive makes hems and cuffs.
+    function loft(side, front, rows, colors, n = 10) {
+      let prev, center;
+      for (let j = 0; j < rows.length; j++) {
+        const [origin, w, d, fold = 0] = rows[j];
+        const ring = [];
+        center = project(origin);
+        for (let k = 0; k < n; k++) {
+          const a = (k * PI * 2) / n;
+          const r = k % 2 ? 1 - fold : 1;
+          ring.push(
+            project(
+              add(add(origin, side, w * r * cos(a)), front, d * r * sin(a)),
+            ),
+          );
+        }
+        for (let k = 0; k < n; k++) {
+          const next = (k + 1) % n;
+          if (prev) {
+            const shade = fold && k % 2 ? -1 : 0;
+            face(prev[k], ring[k], ring[next], colors, shade);
+            face(ring[next], prev[next], prev[k], colors, shade);
+          }
+          if (!j || j === rows.length - 1)
+            face(center, ring[k], ring[next], colors);
+        }
+        prev = ring;
+      }
+    }
+
+    function tube(a, b, w, d, colors, side = [0, 1, 0], n = 8) {
+      const axis = unit(sub(b, a));
+      if (abs(dot(axis, side)) > 0.97)
+        side = abs(axis[0]) < 0.7 ? [1, 0, 0] : [0, 0, 1];
+      const front = unit(cross(axis, side)),
+        across = cross(front, axis);
+      loft(
+        across,
+        front,
+        [
+          [a, w, w],
+          [b, d, d],
+        ],
+        colors,
+        n,
+      );
+    }
+    function bulb(c, basis, w, h, d, colors, n = 10) {
+      loft(
+        basis.right,
+        basis.forward,
+        [
+          [add(c, basis.up, -h), w * 0.32, d * 0.32],
+          [add(c, basis.up, -0.58 * h), w * 0.85, d * 0.85],
+          [c, w, d],
+          [add(c, basis.up, 0.62 * h), w * 0.8, d * 0.8],
+          [add(c, basis.up, h), w * 0.32, d * 0.32],
+        ],
+        colors,
+        n,
+      );
+    }
+    function finish(p) {
+      for (let i = W + 1; i < area - W - 1; i++) {
+        const part = parts[i];
+        if (!part) continue;
+        const z = depth[i];
+        for (let j = 0; j < 4; j++) {
+          const other = i + (j === 0 ? -W : j === 1 ? -1 : j === 2 ? 1 : W);
+          if (!parts[other]) rgba[other] = ink;
+          else if (parts[other] !== part && depth[other] - z > 1.75)
+            rgba[i] = dark[other] === dark[i] ? ink : dark[i];
+        }
+      }
+      ctx.putImageData(frame, 0, 0);
+      p.ctx.drawImage(layer, 0, 0);
+    }
+    return { seam, quad, loft, tube, bulb, finish };
+  }
+  return { begin, palette };
+})();
+</script>
+    <script>
+// src/kimono.js
+"use strict";
+Maai.kimono = (() => {
+  const { add, sub, unit, dot, cross, lerp, axes, up, ramp, norm } = Maai.rig;
+  const { palette } = Maai.relief;
+  const white = palette("534760 8a8298 beb8bc f7e6cb fff9d9");
+  const whiteTrim = palette("332c48 625b72 a19daa dddada fff6dc");
+  const blue = palette("11253d 164050 256171 488e8b a1ccae");
+  const blueTrim = palette("0b182c 12344d 1e4e63 407479 80b39c");
+  const indigo = palette("121023 1c1a32 302e49 544864 786276");
+  const marine = palette("0e1326 152437 1e364c 36556a 578485");
+  const silk = palette("541329 9f1d2c dc3324 ff6533 ffc04e");
+  const skin = palette("722f35 b45846 e28b61 f4b078 ffe2a3");
+  const tan = palette("592638 94443d c9704c e99761 ffd18f");
+  const dark = palette("0f0b1c 1a1429 2c243e 473950 75515c");
+  const grey = palette("302337 594754 907d87 c1adb2 f5cfac");
+  const line = palette("190f24");
+  const blush = palette("662537 8f4439 a9533c c16b52");
+  const glint = palette("ffe6b4");
+  const place = (center, basis) => (right, height, front) =>
+    add(
+      add(add(center, basis.right, right), basis.up, height),
+      basis.forward,
+      front,
+    );
+  // Section perpendicular to a limb, with a preferred direction for pleats.
+  function section(a, b, side) {
+    const along = unit(sub(b, a));
+    const guide =
+      Math.abs(dot(side, along)) > 0.98
+        ? Math.abs(along[1]) < 0.9
+          ? up
+          : [1, 0, 0]
+        : side;
+    const front = unit(cross(guide, along));
+    return { right: cross(along, front), up: along, forward: front };
+  }
+
+  // Three joints per finger follow the other forearm, so that closing
+  // a grip seen from above still reads as a grip in the side view.
+  function fingers(pen, arm, side, basis, face, target) {
+    const { palm, grip } = arm;
+    const finger = place(palm, basis);
+    let wrap = 0,
+      arc;
+    if (target && grip) {
+      const offset = sub(palm, target.wrist);
+      wrap = grip * (1 - ramp(norm(offset), 6, 11));
+      const axis = unit(sub(target.wrist, target.elbow));
+      const tangent = unit(cross(axis, offset));
+      const radial = cross(tangent, axis);
+      arc = (d, a) =>
+        add(
+          add(add(target.wrist, axis, d), radial, 4.6 * Math.cos(a)),
+          tangent,
+          -side * 4.6 * Math.sin(a),
+        );
+    }
+    function curved(p, d, angle) {
+      return wrap ? lerp(p, arc(d, angle), wrap) : p;
+    }
+    for (let j = 0; j < 4; j++) {
+      const d = (j - 1.5) * side * 2.1,
+        l = 8.5 - Math.abs(j - 1) * 1.15;
+      const base = curved(finger(d, 1, 0), d, 0.42);
+      const joint = curved(finger(d, 3 + grip * 2, grip * -1.5), d, 1.14);
+      const end = curved(
+        finger(d * (1.15 - grip * 0.25), l - grip * 5, -1 - grip * 4.8),
+        d,
+        2.1,
+      );
+      const tip = curved(end, d, 2.7);
+      pen.tube(base, joint, 1.3, 1.25, face, basis.right, 6);
+      pen.tube(joint, end, 1.3, 1.15, face, basis.right, 6);
+      if (wrap > 0.01) pen.tube(end, tip, 1.15, 1, face, basis.right, 5);
+    }
+    const thumb = curved(finger(-side * 5, 4 - grip * 3, -3), -2, -1.7);
+    pen.tube(finger(-side * 3, -1, 0), thumb, 1.9, 1.45, face, basis.right, 6);
+  }
+
+  function draw(pen, actor, partner, pose) {
+    const { seam, quad, loft, tube, bulb } = pen;
+    const { basis, skull, hip, chest, head, arms, legs } = actor;
+    const jacket = partner ? blue : white,
+      collar = partner ? blueTrim : whiteTrim;
+    const hakama = partner ? marine : indigo,
+      hair = partner ? grey : dark;
+    const face = partner ? tan : skin;
+    const pt = place(hip, basis),
+      at = place(head, skull);
+    const { right, forward } = basis;
+    seam();
+    loft(
+      right,
+      forward,
+      [
+        [pt(0, 6, 0), 17, 11],
+        [pt(0, 14, 0), 16, 10],
+        [pt(0, 19, 0), 17, 12],
+        [pt(0, 22, 0), 17, 12],
+        [pt(0, 27, 0), 16.7, 11],
+        [pt(0, 39, 0), 19, 12],
+        [chest, 19, 10],
+        [pt(0, 55, 0), 10, 8],
+      ],
+      jacket,
+      12,
+    );
+    tube(pt(0, 49, 0), head, 6.6, 6.2, face);
+    // Folded lapels and the loose overlap at the belt.
+    quad(pt(-6, 54, 7), pt(6, 54, 7), pt(2, 43, 12.4), pt(-2, 43, 12.4), face);
+    for (const s of [-1, 1]) {
+      const mid = pt(s * 0.8, 40, 13 + s * 0.4);
+      quad(
+        pt(s * 5, 56, 6),
+        pt(s * 11, 53, 10),
+        add(mid, right, 3 * s),
+        mid,
+        collar,
+      );
+      quad(
+        mid,
+        add(mid, right, 3 * s),
+        pt(-s * 10, 18, 11),
+        pt(-s * 13, 18, 9),
+        collar,
+      );
+      tube(pt(s * 7, 55, 6), mid, 0.9, 1, whiteTrim);
+      quad(
+        pt(s * 14, 22, 6),
+        pt(s * 16, 29, 4),
+        pt(s * 12, 18, 8),
+        pt(s * 5, 17, 11),
+        collar,
+        -1,
+      );
+    }
+    seam();
+    loft(
+      right,
+      forward,
+      [
+        [pt(0, -15, 0), 22, 14, 0.12],
+        [pt(0, 4, 0), 18, 13, 0.1],
+        [pt(0, 14, 0), 16.8, 12],
+      ],
+      hakama,
+      14,
+    );
+    loft(
+      right,
+      forward,
+      [
+        [pt(0, 8, 0), 18.3, 14],
+        [pt(0, 16, 0), 17.3, 13],
+      ],
+      dark,
+      12,
+    );
+    tube(pt(-5, 12, 12), pt(5, 12, 12), 3.7, 3.7, hakama);
+    tube(pt(0, 15, 14), pt(0, 10, 14), 3, 3, dark);
+    for (const s of [-1, 1]) {
+      const i = (s + 1) / 2;
+      const { root, knee, ankle, toe, yaw, tilt } = legs[i];
+      const { shoulder, elbow, wrist, palm } = arms[i];
+      const shoe = axes(yaw, tilt);
+      const ball = lerp(ankle, toe, 0.87);
+      const toes = place(ball, shoe);
+      seam();
+      bulb(ankle, shoe, 4.6, 5.6, 6, face, 8);
+      tube(ankle, ball, 5, 4.1, face, shoe.right);
+      bulb(ball, shoe, 5.4, 3.1, 6.5, face, 8);
+      for (let j = 0; j < 4; j++)
+        tube(
+          toes((j - 1.6) * s * 2.35, 0, 2),
+          toes((j - 1.6) * s * 2.35, 0, 7 - j * 0.9),
+          j ? 1.3 : 2,
+          j ? 1.1 : 1.75,
+          face,
+          shoe.right,
+          5,
+        );
+
+      const thigh = section(knee, root, right);
+      const shin = section(ankle, knee, shoe.right);
+      seam();
+      loft(
+        thigh.right,
+        thigh.forward,
+        [
+          [add(knee, thigh.up, -8), 10, 10, 0.12],
+          [knee, 14.4, 14, 0.17],
+          [lerp(knee, root, 0.55), 15.2, 15, 0.18],
+          [root, 12, 13, 0.1],
+          [pt(s * 7, 10, 0), 8.8, 10],
+        ],
+        hakama,
+        16,
+      );
+      loft(
+        shin.right,
+        shin.forward,
+        [
+          [add(ankle, shin.up, 4), 16, 16, 0.22],
+          [add(ankle, shin.up, 7), 16.2, 16, 0.22],
+          [lerp(ankle, knee, 0.6), 15.6, 14, 0.17],
+          [knee, 14, 13, 0.16],
+          [add(knee, shin.up, 6), 10, 9, 0.07],
+        ],
+        hakama,
+        16,
+      );
+      const sleeve = section(elbow, shoulder, right);
+      const cuff = section(wrist, elbow, right);
+      seam();
+      bulb(shoulder, basis, 8.6, 8.4, 9, jacket, 10);
+      loft(
+        sleeve.right,
+        sleeve.forward,
+        [
+          [add(elbow, sleeve.up, -5), 7.6, 7.4],
+          [elbow, 9.3, 9.8, 0.08],
+          [lerp(elbow, shoulder, 0.22), 9, 9.6, 0.15],
+          [lerp(elbow, shoulder, 0.72), 10.4, 10.8, 0.04],
+          [shoulder, 8.6, 8.9],
+          [add(shoulder, sleeve.up, 4.7), 6.5, 6],
+        ],
+        jacket,
+        12,
+      );
+      tube(lerp(elbow, wrist, 0.3), wrist, 5.3, 3.4, face, right);
+      loft(
+        cuff.right,
+        cuff.forward,
+        [
+          [lerp(wrist, elbow, 0.35), 8.8, 8.4, 0.05],
+          [lerp(wrist, elbow, 0.53), 8, 8, 0.1],
+          [elbow, 9, 9.3, 0.12],
+          [add(elbow, cuff.up, 5), 7, 8],
+        ],
+        jacket,
+        12,
+      );
+      tube(
+        lerp(wrist, elbow, 0.3),
+        lerp(wrist, elbow, 0.38),
+        8.7,
+        8.9,
+        collar,
+        right,
+        10,
+      );
+      seam();
+      const hand = section(wrist, palm, right);
+      tube(wrist, palm, 3.5, 4.3, face, hand.right);
+      bulb(palm, hand, 4.6, 4.8, 2.9, face, 8);
+      const contactSide = pose.mirror ? 1 : 0;
+      const target =
+        i === contactSide
+          ? partner
+            ? pose.t.arms[1 - i]
+            : pose.u.arms[i]
+          : null;
+      fingers(pen, arms[i], s, hand, face, target);
+    }
+
+    seam();
+    loft(
+      skull.right,
+      skull.forward,
+      [
+        [at(0, -11, 4), 5, 5],
+        [at(0, -7, 2), 8, 8],
+        [at(0, 0, 0), 9.2, 10.2],
+        [at(0, 6, 0), 9, 10],
+        [at(0, 10, 0), 6, 7],
+      ],
+      face,
+      12,
+    );
+    for (const s of [-1, 1]) {
+      bulb(at(s * 8.8, -1, 0), skull, 1.8, 3.4, 2.4, face, 6);
+      tube(at(s * 1.6, 1, 10.1), at(s * 6.9, 2, 7.4), 0.84, 1.15, line);
+      tube(at(s * 2.6, -0.6, 10.1), at(s * 5.7, -0.6, 8.9), 0.86, 1, glint);
+      tube(at(s * 3.4, -1, 10.4), at(s * 3.4, 0.4, 10.4), 1.15, 0.85, line);
+      tube(at(s * 4, -3, 9.4), at(s * 7, -2.5, 7.5), 0.55, 0.55, blush);
+    }
+    tube(at(0, 0.5, 9), at(0, -3.3, 11.7), 1.2, 1.8, face);
+    tube(at(-2, -6.3, 10.4), at(2, -6.3, 10.4), 0.6, 0.6, blush);
+    loft(
+      skull.right,
+      skull.forward,
+      [
+        [at(0, -7, -5.1), 8, 6],
+        [at(0, 1, -3.3), 10.1, 8.8],
+        [at(0, 5, 0.3), 10.8, 11.6],
+        [at(0, 10, 0.4), 9.2, 10.1],
+        [at(0, 13, -1), 5.4, 6],
+      ],
+      hair,
+      12,
+    );
+    for (const s of [-1, 1]) {
+      tube(at(s * 8, 6, 5), at(s * 8, -2, 4.6), 3.2, 1.1, hair);
+      tube(at(s * 7, 6, 7), at(s * 4, 3.2, 10), 3.1, 0.24, hair);
+    }
+    if (partner) {
+      for (let k = -2; k <= 2; k++)
+        tube(
+          at(k * 3, 7, 5),
+          at(k * 3 + 3, 13 - Math.abs(k), -1),
+          3.7,
+          0.45,
+          hair,
+        );
+      for (const s of [-1, 1])
+        tube(at(s * 8, -3, 4), at(s * 2, -10, 8), 1.4, 2.7, hair);
+      bulb(at(0, -10, 7), skull, 5.6, 3.1, 3, hair, 8);
+    } else {
+      tube(at(5, 7, 8), at(-5, 1.8, 10), 3.2, 0.1, hair);
+      tube(at(8, 3, 7), at(7, -4, 6), 1.8, 0.55, hair);
+      bulb(at(0, 8, -11), skull, 7.2, 6.8, 7.4, hair);
+      tube(at(0, 4, -8), at(0, 7, -10), 6.3, 6.2, silk);
+      // Two loose ends signal the motion of the head, also when seeking.
+      for (const s of [-1, 1]) {
+        let a = at(0, 5, -12);
+        for (let j = 1; j <= 6; j++) {
+          const wave = Math.sin(pose.frame * 0.19 + j * 0.72 + s);
+          const b = at(
+            s * j * 0.84,
+            4 - j * (s > 0 ? 1.7 : 2.5) + wave * j * 0.42,
+            -12 - j * (s > 0 ? 3.7 : 2.7),
+          );
+          tube(a, b, 1.35, 1.05, silk, skull.right, 6);
+          a = b;
+        }
+      }
+    }
+  }
+  return { draw };
+})();
+</script>
+    <script>
+// src/tatami.js
+"use strict";
+Maai.tatami = (() => {
+  const { add, dot, cross, lerp, clamp, direction, rad } = Maai.rig;
+  const { surface, pens, random } = Maai.pixel;
+  const { pose, last } = Maai.ikkyo;
+  const { min, max, round, sin, cos, PI } = Math;
+  const cx = 307,
+    cy = 125;
+  const active = (frame) => frame.u.arms[frame.mirror ? 1 : 0];
+
+  // Project world space onto two perpendicular screen axes. Fit the
+  // silhouettes over a short interval, independent of playback direction.
+  let poses;
+  function camera(frame, yaw, pitch, zoom) {
+    const { mirror } = frame;
+    const theta = mirror ? 180 - yaw : yaw;
+    const r = direction(-theta),
+      d = direction(90 - theta, pitch),
+      v = cross(d, r);
+    let midX = 0,
+      midY = 0,
+      scale = 0;
+    if (zoom) {
+      const arm = active(frame);
+      const target =
+        zoom === 1
+          ? lerp(arm.wrist, arm.elbow, 0.5)
+          : lerp(frame.t.hip, frame.u.hip, 0.5);
+      if (zoom === 2) target[1] = 22;
+      midX = dot(target, r);
+      midY = dot(target, v);
+      scale = zoom === 1 ? 2.45 : 1.55;
+    } else {
+      poses ??= Array.from({ length: Math.floor(last / 6) + 1 }, (_, i) =>
+        pose(6 * i),
+      );
+      const i = frame.frame / 6;
+      // Mirroring the skeleton and moving the camera to the opposite
+      // side reflects the framing horizontally, never vertically.
+      const right = direction(-yaw),
+        vertical = cross(direction(90 - yaw, pitch), right);
+      let total = 0;
+      for (let j = Math.floor(i) - 2; j <= Math.floor(i) + 3; j++) {
+        const key = poses[clamp(j, 0, poses.length - 1)];
+        let x0 = Infinity,
+          x1 = -Infinity,
+          y0 = Infinity,
+          y1 = -Infinity;
+        function include(p, radius) {
+          const x = dot(p, right),
+            y = dot(p, vertical);
+          x0 = min(x0, x - radius);
+          x1 = max(x1, x + radius);
+          y0 = min(y0, y - radius);
+          y1 = max(y1, y + radius);
+        }
+        for (const actor of [key.t, key.u]) {
+          include(actor.head, 18);
+          include(actor.hip, 21);
+          for (const l of actor.legs) {
+            include(l.knee, 16);
+            include(l.ankle, 9);
+            include(l.toe, 7);
+          }
+          for (const a of actor.arms) {
+            include(a.shoulder, 11);
+            include(a.elbow, 10);
+            include(a.palm, 10);
+          }
+        }
+        const weight = 1 + cos(((j - i) * PI) / 3);
+        midX += (weight * (x0 + x1)) / 2;
+        midY += (weight * (y0 + y1)) / 2;
+        scale += weight * min(1.48, 352 / (x1 - x0), 170 / (y1 - y0));
+        total += weight;
+      }
+      midX *= (mirror ? -1 : 1) / total;
+      midY /= total;
+      scale /= total;
+    }
+    const project = (p) => [
+      cx + scale * (dot(p, r) - midX),
+      cy - scale * (dot(p, v) - midY),
+      scale * dot(p, d),
+    ];
+    return { project, scale, r, v, d, pitch };
+  }
+  let wall, straw;
+  function scenery(p, cam) {
+    if (!wall) {
+      wall = surface();
+      Maai.pavilion.draw(pens(wall.getContext("2d")), 0, 0);
+      straw = surface();
+      const b = pens(straw.getContext("2d")),
+        rand = random(833);
+      b.grad(0, 0, 512, 288, ["#907066", "#dbab72", "#f5c780", "#bb7958"]);
+      for (let y = 0; y < 288; y++) {
+        for (let x = 0; x < 512; x += 3) {
+          b.box(x, y, 1, 1, (x + y) % 2 ? "#fbe89c4a" : "#59334939");
+          if (rand() < 0.12) b.box(x + 1, y, 2, 1, "#64403a1c");
+        }
+      }
+      b.poly("#fff9b22e", 110, 0, 436, 0, 240, 288, 38, 288);
+      b.poly("#6639553e", 366, 0, 436, 0, 308, 288, 282, 288);
+      b.poly("#67385542", 467, 0, 510, 0, 467, 288, 395, 288);
+      b.grad(
+        95,
+        0,
+        417,
+        288,
+        ["#36182c78", "#36182c00", "#36182c00", "#36182c38"],
+        true,
+      );
+    }
+    const { box, grad, poly, ctx, line } = p;
+    const { project, scale, pitch } = cam;
+    const wallY = round(
+      min(205, project([0, 0, 0])[1] - 220 * sin(pitch * rad) * scale),
+    );
+    box(0, 0, 512, 288, "#261630");
+    ctx.drawImage(wall, 0, wallY - 188);
+    grad(0, 15, 512, 190, ["#321d3991", "#36133361", "#30193840"]);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, wallY, 512, 288 - wallY);
+    ctx.clip();
+    ctx.drawImage(straw, 0, 0);
+    // Tatami seams and a few scattered blossoms are fixed to the floor.
+    function stripe(a, b, axis) {
+      const xy = (p, w) => project(add(p, axis, w)).slice(0, 2);
+      poly(
+        "#533a3f",
+        ...xy(a, -1.7),
+        ...xy(b, -1.7),
+        ...xy(b, 1.7),
+        ...xy(a, 1.7),
+      );
+      line(...xy(a, 0), ...xy(b, 0), "#79614a");
+      line(...xy(a, 1.7), ...xy(b, 1.7), "#fcdb8d9f");
+    }
+    for (let i = -5; i <= 5; i++) {
+      const n = 96 * i + 48;
+      stripe([-530, 0, n], [530, 0, n], [0, 0, 1]);
+      for (let j = -2; j <= 2; j++) {
+        const x = 192 * j + (i % 2 ? 109 : 13);
+        stripe([x, 0, n], [x, 0, n + 96], [1, 0, 0]);
+      }
+    }
+    const rand = random(5267);
+    for (let i = 0; i < 180; i++) {
+      const point = [rand(270, -270), 0, rand(260, -260)];
+      if (Math.hypot(point[0] - 25, point[2] + 38) < 141) continue;
+      const [x, y] = project(point);
+      box(x - 1, y + 1, 4, 1, "#682b4a63");
+      box(x, y, 3, 1, i % 3 ? "#d97971" : "#ffc6aa");
+      box(x + 2, y - 1, 2, 1, "#fff1c0");
+    }
+    ctx.restore();
+    grad(0, 195, 512, 31, ["#31193500", "#2512297a"]);
+  }
+  function shade(p, cam, a) {
+    const { project, scale, pitch } = cam;
+    const ratio = sin(pitch * rad);
+    function shadow(pt, radius, fill) {
+      const [x, y] = project([pt[0], 0, pt[2]]);
+      p.oval(x, y, radius * scale, max(1, radius * scale * ratio), fill);
+    }
+    shadow(a.hip, 37, "#49203638");
+    for (const l of a.legs) {
+      shadow(lerp(l.ankle, l.toe, 0.4), 16, "#47223b52");
+      if (l.lift < 3) shadow(l.toe, 8, "#3e213c81");
+      if (l.knee[1] < 16) shadow(l.knee, 15, "#4c203b73");
+    }
+    if (a.hip[1] < 45) {
+      for (const pt of [
+        a.chest,
+        a.head,
+        ...a.arms.flatMap((b) => [b.elbow, b.palm]),
+      ]) {
+        if (pt[1] < 32) shadow(pt, 15, "#49203658");
+      }
+    }
+  }
+  function scene(p, frame, cam) {
+    scenery(p, cam);
+    shade(p, cam, frame.t);
+    shade(p, cam, frame.u);
+    const pen = Maai.relief.begin((pt) =>
+      cam.project(pt[1] < 0 ? [pt[0], 0, pt[2]] : pt),
+    );
+    Maai.kimono.draw(pen, frame.t, false, frame);
+    Maai.kimono.draw(pen, frame.u, true, frame);
+    pen.finish(p);
+  }
+  return { scene, camera, active };
+})();
+</script>
+    <script>
+// src/study.js
+"use strict";
+Maai.study = (() => {
+  const { fps, phases, last } = Maai.ikkyo;
+  const { clamp } = Maai.rig;
+  const views = [
+    ["Oblicua", 203, 22],
+    ["Perfil", 0, 10],
+    ["Frontal", 150, 27],
+    ["Cenital", 28, 90],
+  ];
+  const guides = ["Guías", "Apoyos", "Contacto", "Rastro"];
+  const zooms = ["General", "Manos", "Pies"];
+  const modes = ["Continuo", "Por fases", "Bucle fase", "Bucle todo"];
+  const speeds = [1, 0.5, 0.25];
+  const cue = [37, 64, 108, 151];
+  const verbs = ["Entrada", "Desequilibrio", "Descenso", "Inmovilización"];
+  const glyph = { up: "↑", right: "→", down: "↓", action: "Espacio", one: "1" };
+  const pad = (n) => String(n).padStart(3, "0");
+
+  // This rehearsal has no access to the campaign save. Guided and
+  // unprompted passes precede a timed single-key trial in the same visit.
+  class Rehearsal {
+    constructor() {
+      this.pass = 0;
+      this.restart();
+    }
+    restart() {
+      this.index = 0;
+      this.state = "ready";
+    }
+    get expected() {
+      return this.pass === 2
+        ? "one"
+        : ["up", "right", "down", "action"][this.index];
+    }
+    get title() {
+      return ["Con ayuda", "De memoria", "Con una tecla"][this.pass];
+    }
+    get hint() {
+      const name = glyph[this.expected];
+      switch (this.state) {
+        case "ready":
+          return [
+            "Aprende la secuencia con las pausas.",
+            "Repite la secuencia sin pistas.",
+            "Pulsa 1 justo cuando uke te agarre.",
+          ][this.pass];
+        case "waiting":
+          return this.pass === 0
+            ? verbs[this.index] + " · Pulsa " + name
+            : "¿Qué movimiento sigue?";
+        case "mistake":
+          return "Tocaba " + name + " · Vuelve a probar.";
+        case "early":
+          return "Aún no había agarre. Espera al contacto.";
+        case "late":
+          return "El agarre ya ha pasado. Prueba antes.";
+        case "done":
+          return [
+            "Secuencia completada. Ahora sin pistas.",
+            "Ya puedes probar la tecla 1 en este ensayo.",
+            "Ikkyo ejecutado con una tecla.",
+          ][this.pass];
+        case "moving":
+          return this.pass === 2 && this.index === 0
+            ? "Pulsa 1 al ver el agarre."
+            : "Observa el movimiento.";
+      }
+    }
+    get pending() {
+      return (
+        this.state === "waiting" ||
+        (this.pass === 2 && this.state === "moving" && this.index === 0)
+      );
+    }
+    input(view, id) {
+      if (id === "restart") {
+        this.restart();
+        view.seek(0);
+        return;
+      }
+      if (
+        id === "toggle" ||
+        (id === "action" && (!this.pending || this.pass === 2))
+      ) {
+        if (this.state === "moving") {
+          view.running = !view.running;
+          return;
+        }
+        if (this.pending) return;
+        if (this.state === "done") this.pass = Math.min(this.pass + 1, 2);
+        this.index = 0;
+        this.state = "moving";
+        view.seek(0);
+        view.running = true;
+        return;
+      }
+      if (!Object.hasOwn(glyph, id)) return;
+      if (!this.pending) return;
+      if (this.pass === 2) {
+        if (id !== "one" || !view.running) return;
+        if (view.frame < 33) {
+          this.state = "early";
+          view.running = false;
+          return;
+        }
+      } else if (id !== this.expected) {
+        this.state = "mistake";
+        view.running = false;
+        return;
+      }
+      this.index++;
+      this.state = "moving";
+      view.running = true;
+    }
+    advance(view, next) {
+      if (this.pass === 2 && this.index === 0 && next >= 43 - 1e-8) {
+        view.seek(43);
+        this.state = "late";
+      } else if (
+        this.pass < 2 &&
+        this.index < cue.length &&
+        next >= cue[this.index]
+      ) {
+        view.seek(cue[this.index]);
+        this.state = "waiting";
+      } else if (next >= last) {
+        view.seek(last);
+        this.state = "done";
+      } else view.time = next;
+    }
+  }
+
+  class Study {
+    constructor(slow = false) {
+      this.time = 0;
+      this.running = false;
+      this.mirror = false;
+      this.mode = 0;
+      this.guide = 0;
+      this.zoom = 0;
+      this.speed = slow ? 1 : 0;
+      this.help = false;
+      this.preset(0);
+      this.trial = null;
+    }
+    get frame() {
+      return Math.floor(this.time + 1e-8);
+    }
+    get index() {
+      return phases.findLastIndex((p) => p.start <= this.frame);
+    }
+    get current() {
+      return phases[this.index];
+    }
+    get viewName() {
+      return views[this.view]?.[0] ?? "Libre";
+    }
+    get label() {
+      const detail = this.trial ? this.trial.hint : this.current.note;
+      return (
+        "Laboratorio de Katatedori Ikkyo Omote. " +
+        this.current.name +
+        ". Muñeca " +
+        (this.mirror ? "izquierda" : "derecha") +
+        " de tori. Vista " +
+        this.viewName +
+        ". " +
+        zooms[this.zoom] +
+        ". " +
+        (this.guide ? guides[this.guide] + ". " : "") +
+        (this.running
+          ? "Reproduciendo. "
+          : "Pausa. Fotograma " + this.frame + ". ") +
+        detail
+      );
+    }
+    get reference() {
+      return (
+        "F" +
+        pad(this.frame) +
+        " · " +
+        this.current.name +
+        " · Tori " +
+        (this.mirror ? "I" : "D") +
+        " · " +
+        this.viewName +
+        " (" +
+        this.yaw +
+        "°, " +
+        this.pitch +
+        "°) · " +
+        zooms[this.zoom] +
+        (this.guide ? " · " + guides[this.guide] : "")
+      );
+    }
+    preset(index) {
+      this.view = index;
+      [, this.yaw, this.pitch] = views[index];
+    }
+    orbit(yaw, pitch) {
+      this.view = -1;
+      this.yaw = ((Math.round(yaw) % 360) + 360) % 360;
+      this.pitch = clamp(Math.round(pitch), 5, 90);
+    }
+    seek(n) {
+      this.running = false;
+      this.time = clamp(Math.round(n), 0, last);
+    }
+    jump(i) {
+      this.seek(phases[clamp(i, 0, phases.length - 1)].mark);
+    }
+    activate(id) {
+      if (this.help) {
+        if (["back", "toggle", "help", "action"].includes(id))
+          this.help = false;
+        return;
+      }
+      switch (id) {
+        case "help":
+          this.running = false;
+          this.help = true;
+          return;
+        case "view":
+          this.preset((this.view + 1) % views.length);
+          return;
+        case "side":
+          this.mirror = !this.mirror;
+          return;
+        case "guide":
+          this.guide = (this.guide + 1) % guides.length;
+          return;
+        case "zoom":
+          this.zoom = (this.zoom + 1) % zooms.length;
+          return;
+        case "speed":
+          this.speed = (this.speed + 1) % speeds.length;
+          return;
+        case "trial":
+          if (this.trial) {
+            this.trial = null;
+            const { frame, ...view } = this.returnView;
+            Object.assign(this, view);
+            this.seek(frame);
+          } else {
+            const { frame, guide, zoom, mirror, yaw, pitch, view, speed } =
+              this;
+            this.returnView = {
+              frame,
+              guide,
+              zoom,
+              mirror,
+              yaw,
+              pitch,
+              view,
+              speed,
+            };
+            this.guide = this.zoom = 0;
+            this.preset(0);
+            this.trial = new Rehearsal();
+            this.seek(0);
+          }
+          return;
+      }
+      if (this.trial) return this.trial.input(this, id);
+      if (id.startsWith("phase")) return this.jump(Number(id.slice(5)));
+      switch (id) {
+        case "mode":
+          this.mode = (this.mode + 1) % modes.length;
+          break;
+        case "left":
+          this.seek(this.frame - 1);
+          break;
+        case "right":
+          this.seek(this.frame + 1);
+          break;
+        case "up":
+          this.jump(this.index - 1);
+          break;
+        case "down":
+          this.jump(this.index + 1);
+          break;
+        case "first":
+          this.seek(0);
+          break;
+        case "last":
+          this.seek(last);
+          break;
+        case "action":
+        case "toggle":
+          if (!this.running && this.frame === last)
+            this.seek(this.mode === 2 ? this.current.start : 0);
+          this.running = !this.running;
+          break;
+      }
+    }
+    tick(dt) {
+      if (!this.running || this.help) return;
+      const next = this.time + dt * fps * speeds[this.speed];
+      if (this.trial) return this.trial.advance(this, next);
+      if (this.mode === 1) {
+        const ahead = phases.find((p) => p.mark > this.frame);
+        if (ahead && next >= ahead.mark - 1e-8) return this.seek(ahead.mark);
+      }
+      if (this.mode >= 2) {
+        const start = this.mode === 2 ? this.current.start : 0;
+        const end =
+          (this.mode === 2 ? phases[this.index + 1]?.start : null) ?? last + 1;
+        this.time = start + ((next - start) % (end - start));
+        if (this.time >= end - 1e-8) this.time = start;
+      } else if (next >= last - 1e-8) this.seek(last);
+      else this.time = next;
+    }
+  }
+  return { Study, views, guides, zooms, speeds, modes, pad, glyph };
+})();
+</script>
+    <script>
+// src/lab.js
+"use strict";
+Maai.lab = (() => {
+  const { text, icon, brush, diamond, gold, ivory, soft, ink, width } = Maai.ui;
+  const { guides, zooms, speeds, modes, pad, glyph } = Maai.study;
+  const { last, fps, phases, pose } = Maai.ikkyo;
+  const { clamp, lerp } = Maai.rig;
+  const { camera, active, scene } = Maai.tatami;
+  const mint = "#8df5cb",
+    coral = "#ff8b57";
+  const xAt = (f) => 15 + (482 * f) / last;
+  const frameAt = (x) => ((x - 15) * last) / 482;
+  const faq = [
+    ["Espacio", "Reproducir o pausar. Toca también el tatami."],
+    ["←  →", "Un fotograma. Arrastra el rombo para buscar."],
+    ["↑  ↓", "Cambiar de fase o pulsar su nombre."],
+    ["V · WASD", "Vista fija o libre. Arrastra la escena para girar."],
+    ["L · Z", "Cambiar muñeca de tori o acercar manos y pies."],
+    ["G", "Ver apoyos, contactos y el rastro del brazo de uke."],
+    ["R · B", "Velocidad y modo de reproducción o repetición."],
+    ["N · E", "Anotar el fotograma o ensayar la secuencia."],
+    ["M · F", "Sonido y pantalla completa si está disponible."],
+    ["Esc", "Salir del ensayo o volver a la portada."],
+  ];
+
+  function marker(p, point, c, r = 5) {
+    const [x, y] = point;
+    for (let i = 0; i < 32; i++) {
+      const a = (i * Math.PI) / 16;
+      const xx = x + r * Math.cos(a),
+        yy = y + r * Math.sin(a);
+      p.box(xx - 1, yy - 1, 3, 3, ink);
+    }
+    for (let i = 0; i < 32; i++) {
+      const a = (i * Math.PI) / 16;
+      p.box(x + r * Math.cos(a), y + r * Math.sin(a), 1, 1, c);
+    }
+  }
+  function overlay(p, frame, guide, cam) {
+    const { project } = cam;
+    const { box, line } = p;
+    const arm = active(frame);
+    const wrist = frame.t.arms[frame.mirror ? 0 : 1].wrist;
+    const first = frame.frame < 49;
+    function tag(x, y, label, c) {
+      const w = width(label) + 10;
+      box(x - w / 2, y - 6, w, 14, "#120e24eb");
+      text(p, label, x, y - 2, c, "center");
+    }
+    if (guide === 1) {
+      for (const a of [frame.t, frame.u]) {
+        const c = a === frame.t ? gold : mint;
+        for (const [i, l] of a.legs.entries()) {
+          const joint = l.tilt < 15 ? lerp(l.ankle, l.toe, 0.5) : l.toe;
+          if (l.lift < 0.01) {
+            const pt = project([joint[0], 0, joint[2]]);
+            marker(p, pt, c, 7);
+            box(pt[0] - 4, pt[1] - 4, 9, 10, ink);
+            text(p, i ? "D" : "I", pt[0], pt[1] - 3, c, "center");
+          }
+          if (l.knee[1] <= 11) marker(p, project(l.knee), c, 4);
+        }
+        for (const b of a.arms)
+          if (b.palm[1] < 7) marker(p, project(b.palm), c, 4);
+      }
+      tag(157, 43, "Tori · Uke", ivory);
+      diamond(p, 122, 43, gold, 3);
+      diamond(p, 192, 43, mint, 3);
+    } else if (guide === 2) {
+      const controls = [
+        [
+          first ? wrist : arm.wrist,
+          first ? frame.grip : frame.hold,
+          "Muñeca",
+          gold,
+        ],
+        [arm.elbow, frame.control, "Codo", mint],
+      ];
+      for (const [i, [pt, amount, caption, c]] of controls.entries()) {
+        const a = project(pt);
+        if (amount < 0.1) continue;
+        const x = clamp(a[0] + (a[0] < 306 ? -39 : 39), 140, 480);
+        const y = clamp(a[1] + (i ? -31 : 31), 44, 210);
+        line(a[0], a[1], x, y, ink, 2);
+        line(a[0], a[1], x, y, c);
+        marker(p, a, c, 6);
+        tag(x, y, caption, c);
+      }
+      if (controls.every((row) => row[1] < 0.1))
+        tag(156, 44, "Sin contacto", ivory);
+    } else if (guide === 3) {
+      const from = Math.max(0, frame.frame - 45);
+      let prev;
+      for (let f = from; f <= frame.frame; f++) {
+        const a = active(pose(f, frame.mirror));
+        const pts = [project(a.wrist), project(a.elbow)];
+        for (const [i, b] of pts.entries()) {
+          const c = i ? mint : gold;
+          if (prev) {
+            const a = prev[i];
+            line(...a.slice(0, 2), ...b.slice(0, 2), ink, 2);
+            line(...a.slice(0, 2), ...b.slice(0, 2), c);
+          }
+          if (f % 6 === 0) diamond(p, b[0], b[1], c, 2);
+          if (f === frame.frame) marker(p, b, c);
+        }
+        prev = pts;
+      }
+      tag(137, 44, "Muñeca", gold);
+      tag(137, 60, "Codo", mint);
+    }
+  }
+
+  // While paused, hovering controls need not rasterize the scene again.
+  let buffer, previous;
+  function paintScene(p, s) {
+    const key = [s.frame, s.mirror, s.yaw, s.pitch, s.guide, s.zoom].join("/");
+    if (!buffer) buffer = Maai.pixel.surface();
+    if (key !== previous) {
+      const pen = Maai.pixel.pens(buffer.getContext("2d"));
+      const frame = pose(s.frame, s.mirror);
+      const cam = camera(frame, s.yaw, s.pitch, s.zoom);
+      scene(pen, frame, cam);
+      overlay(pen, frame, s.guide, cam);
+      previous = key;
+    }
+    p.ctx.drawImage(buffer, 0, 0);
+  }
+  function draw(p, app) {
+    const { box, line, grad, poly } = p,
+      s = app.study;
+    const trial = s.trial;
+    const hit = [];
+    const area = (id, x, y, w, h) => hit.push({ id, x, y, w, h });
+    function btn(id, x, y, w, label, kind = "", pressed = false, h = 25) {
+      const hover = app.hover === id;
+      if (kind === "primary") brush(p, x + 2, y, w - 4, h);
+      else {
+        const fill = hover ? "#753232" : pressed ? "#4d3040" : "#302236";
+        box(x + 1, y, w - 2, h, fill);
+        box(x, y + 2, w, h - 4, fill);
+        box(x + 2, y + h - 1, w - 4, 1, pressed || hover ? coral : "#825054");
+        if (pressed) box(x + 1, y, w - 2, 1, gold);
+      }
+      const c = kind === "primary" || hover ? ivory : pressed ? gold : soft;
+      const cx = x + w / 2,
+        cy = y + h / 2;
+      if (kind === "back") icon(p, "back", cx, cy, gold);
+      else if (kind === "prev" || kind === "next") {
+        const d = kind === "prev" ? -1 : 1;
+        poly(gold, cx + d * 3, cy, cx - d * 3, cy - 5, cx - d * 3, cy + 6);
+        box(cx + d * 5, cy - 5, 1, 11, gold);
+      } else if (kind === "play") {
+        icon(p, s.running ? "pause" : "play", x + 13, cy, gold);
+        text(p, label, cx + 6, cy - 3, c, "center", 1, 1);
+      } else
+        text(p, label, cx, cy - 3, c, "center", 1, kind === "primary" ? 1 : 0);
+      area(id, x, y, w, h);
+    }
+    paintScene(p, s);
+    grad(0, 0, 512, 30, ["#1e162b", "#160f21"]);
+    box(0, 28, 512, 1, "#965054");
+    btn("back", 4, 2, 27, "", "back");
+    text(p, "IKKYO OMOTE", 39, 5, ivory, "left", 2, 1);
+    text(p, "Katatedori · Gyaku hanmi", 39, 17, gold);
+    btn(
+      "side",
+      182,
+      2,
+      74,
+      s.mirror ? "Tori · Izq." : "Tori · Der.",
+      "",
+      s.mirror,
+    );
+    btn("view", 260, 2, 69, s.viewName, "", s.view !== 0);
+    btn("zoom", 333, 2, 66, zooms[s.zoom], "", s.zoom !== 0);
+    btn("guide", 403, 2, 71, guides[s.guide], "", s.guide !== 0);
+    btn("help", 478, 2, 29, "?", "", true);
+    grad(
+      0,
+      29,
+      116,
+      194,
+      ["#140e24ff", "#1c1128fc", "#211228fa", "#22132bed", "#24162c00"],
+      true,
+    );
+    box(0, 29, 97, 194, "#1b1128c2");
+    text(p, trial ? "ENSAYO" : "LABORATORIO", 12, 38, gold, "left", 1, 1);
+    box(10, 51, 78, 1, "#74404b");
+    line(12, 65, 12, 211, "#865555");
+    for (let i = 0; i < phases.length; i++) {
+      const y = 55 + i * 21;
+      const current = s.index === i,
+        id = "phase" + i;
+      if (current) brush(p, 6, y, 86, 19);
+      else if (!trial && app.hover === id) box(3, y, 92, 19, "#542139");
+      diamond(
+        p,
+        13,
+        y + 9,
+        current ? ivory : i < s.index ? gold : "#95555a",
+        current ? 4 : 2,
+      );
+      text(
+        p,
+        phases[i].name,
+        23,
+        y + 6,
+        current ? ivory : soft,
+        "left",
+        1,
+        Number(current),
+      );
+      if (!trial) area(id, 0, y, 99, 21);
+    }
+    box(0, 223, 512, 65, "#170f24");
+    box(0, 223, 512, 1, "#af5a48");
+    if (trial) {
+      text(p, trial.title.toUpperCase(), 11, 232, gold, "left", 1, 1);
+      text(p, trial.hint, 122, 232, ivory);
+      text(p, trial.pass + 1 + " / 3", 498, 232, mint, "right");
+      box(11, 247, 490, 1, "#7f4745");
+      box(11, 247, (490 * s.frame) / last, 1, gold);
+      if (trial.pending && (trial.pass !== 2 || s.running)) {
+        if (trial.pass === 2) {
+          btn("one", 9, 255, 124, "1 · Ikkyo", "primary");
+          btn("toggle", 140, 255, 89, s.running ? "Pausa" : "Seguir");
+        } else {
+          ["up", "right", "down", "action"].forEach((id, i) =>
+            btn(
+              id,
+              9 + 69 * i,
+              255,
+              65,
+              glyph[id],
+              trial.pass === 0 && id === trial.expected ? "primary" : "",
+            ),
+          );
+        }
+      } else {
+        const moving = trial.state === "moving";
+        const label = moving
+          ? s.running
+            ? "Pausa"
+            : "Seguir"
+          : trial.state === "ready"
+            ? "Comenzar"
+            : trial.state === "done" && trial.pass < 2
+              ? "Siguiente"
+              : "Reintentar";
+        btn("toggle", 9, 255, 124, label, "primary");
+        if (trial.pass === 0) text(p, "↑  →  ↓  Espacio", 153, 265, gold);
+        if (trial.pass === 2)
+          text(
+            p,
+            trial.index === 0
+              ? "1 al contacto"
+              : trial.state === "done"
+                ? "Ensayo completo"
+                : s.running
+                  ? "Técnica en curso"
+                  : "En pausa",
+            153,
+            265,
+            gold,
+          );
+      }
+      btn("restart", 291, 255, 72, "Reiniciar");
+      btn(
+        "speed",
+        368,
+        255,
+        52,
+        String(speeds[s.speed]).replace(".", ",") + "×",
+      );
+      btn("trial", 425, 255, 79, "Al visor", "", true);
+    } else {
+      text(p, s.current.note, 13, 230, ivory);
+      text(p, "F" + pad(s.frame) + " / " + last, 407, 230, gold, "right", 1, 1);
+      text(
+        p,
+        (s.frame / fps).toFixed(2).replace(".", ",") + " s",
+        498,
+        230,
+        soft,
+        "right",
+      );
+      const x = xAt(s.frame);
+      box(15, 246, 482, 3, "#693d4b");
+      if (s.mode === 2)
+        box(
+          xAt(s.current.start),
+          244,
+          xAt(phases[s.index + 1]?.start ?? last) - xAt(s.current.start),
+          7,
+          "#da4424",
+        );
+      box(15, 246, x - 15, 3, "#ec7344");
+      for (const { start } of phases) box(xAt(start), 244, 1, 7, gold);
+      diamond(p, x, 247, ink, 8);
+      diamond(p, x, 247, ivory, 6);
+      diamond(p, x, 247, coral, 3);
+      area("time", 2, 238, 508, 17);
+      btn("left", 5, 257, 31, "", "prev");
+      btn(
+        "toggle",
+        40,
+        257,
+        94,
+        s.running ? "Pausa" : s.frame === last ? "Repetir" : "Reproducir",
+        "play",
+        true,
+      );
+      btn("right", 138, 257, 31, "", "next");
+      btn(
+        "speed",
+        174,
+        257,
+        49,
+        String(speeds[s.speed]).replace(".", ",") + "×",
+        "",
+        !!s.speed,
+      );
+      btn("mode", 227, 257, 91, modes[s.mode], "", !!s.mode);
+      btn("notes", 322, 257, 83, "Anotar");
+      btn("trial", 412, 257, 92, "Ensayar", "primary");
+    }
+    area("orbit", 101, 29, 411, 194);
+    if (s.help) {
+      hit.length = 0;
+      box(0, 0, 512, 288, "#100c20be");
+      box(44, 11, 424, 266, "#1c152bf9");
+      for (const y of [11, 276]) box(44, y, 424, 1, gold);
+      text(p, "REVISIÓN DE IKKYO", 61, 25, ivory, "left", 2, 1);
+      text(
+        p,
+        "Borrador para el instructor · Tori de blanco, uke de azul.",
+        61,
+        42,
+        gold,
+      );
+      faq.forEach(([key, label], i) => {
+        text(p, key, 62, 63 + i * 16, mint);
+        text(p, label, 143, 63 + i * 16, ivory);
+      });
+      text(
+        p,
+        "El ensayo no desbloquea la técnica en la campaña.",
+        61,
+        229,
+        gold,
+      );
+      text(
+        p,
+        "La animación no sustituye la práctica supervisada.",
+        61,
+        248,
+        soft,
+      );
+      btn("help", 385, 238, 68, "Cerrar", "primary");
+    }
+    return hit;
+  }
+  return { draw, frameAt, faq };
+})();
+</script>
+    <script>
+// src/notes.js
+"use strict";
+Maai.notes = (() => {
+  // The instructor's comments are private to this browser. Individual
+  // entries restore a camera and frame, never a gameplay or trial state.
+  const key = "maai.ikkyo.notes.1";
+  let entries = null;
+  function load(storage) {
+    try {
+      const data = JSON.parse(storage.getItem(key));
+      if (Array.isArray(data))
+        return data.filter(
+          (e) =>
+            e &&
+            typeof e.text === "string" &&
+            typeof e.reference === "string" &&
+            typeof e.mirror === "boolean" &&
+            [
+              ["frame", 0, Maai.ikkyo.last],
+              ["yaw", 0, 359],
+              ["pitch", 5, 90],
+              ["view", -1, Maai.study.views.length - 1],
+              ["zoom", 0, Maai.study.zooms.length - 1],
+              ["guide", 0, Maai.study.guides.length - 1],
+            ].every(
+              ([k, lo, hi]) =>
+                Number.isInteger(e[k]) && e[k] >= lo && e[k] <= hi,
+            ),
+        );
+    } catch {}
+    return [];
+  }
+  function open(dialog, s, storage, redraw) {
+    entries ??= load(storage);
+    const el = (name) => document.getElementById(name);
+    const { frame, mirror, yaw, pitch, view, zoom, guide, reference } = s;
+    const field = el("comment"),
+      result = el("note-result");
+    const list = el("note-list"),
+      save = el("save-note");
+    const index = entries.findIndex((e) => e.reference === reference);
+    el("note-frame").textContent = reference;
+    result.textContent = "";
+    save.textContent = index < 0 ? "Guardar nota" : "Actualizar nota";
+    field.value = entries[index]?.text ?? "";
+    function persist() {
+      try {
+        storage.setItem(key, JSON.stringify(entries));
+        result.textContent = "Guardado en este navegador.";
+      } catch {
+        result.textContent =
+          "Solo en esta sesión. Descarga las notas antes de salir.";
+      }
+    }
+    function refresh() {
+      list.replaceChildren();
+      el("export-notes").disabled = !entries.length;
+      for (const entry of entries) {
+        const li = document.createElement("li"),
+          go = document.createElement("button"),
+          note = document.createElement("p");
+        go.textContent = "Ver " + entry.reference;
+        go.onclick = () => {
+          Object.assign(s, {
+            mirror: entry.mirror,
+            yaw: entry.yaw,
+            pitch: entry.pitch,
+            view: entry.view,
+            zoom: entry.zoom,
+            guide: entry.guide,
+          });
+          s.seek(entry.frame);
+          dialog.close();
+          redraw();
+        };
+        note.textContent = entry.text;
+        const row = document.createElement("div"),
+          remove = document.createElement("button");
+        remove.type = "button";
+        remove.textContent = "Borrar";
+        remove.onclick = () => {
+          if (!window.confirm("¿Borrar la nota de " + entry.reference + "?"))
+            return;
+          entries = entries.filter((item) => item !== entry);
+          if (entry.reference === reference) {
+            field.value = "";
+            save.textContent = "Guardar nota";
+          }
+          persist();
+          refresh();
+        };
+        row.append(go, remove);
+        li.append(row, note);
+        list.append(li);
+      }
+    }
+    save.onclick = () => {
+      const text = field.value.trim();
+      if (!text) {
+        result.textContent = "Escribe tu observación antes de guardar.";
+        field.focus();
+        return;
+      }
+      const item = {
+        frame,
+        mirror,
+        yaw,
+        pitch,
+        view,
+        zoom,
+        guide,
+        reference,
+        text,
+      };
+      const current = entries.findIndex((e) => e.reference === reference);
+      if (current < 0) entries.push(item);
+      else entries[current] = item;
+      entries.sort((a, b) => a.frame - b.frame);
+      save.textContent = "Actualizar nota";
+      persist();
+      refresh();
+    };
+    el("export-notes").onclick = () => {
+      const header = "MAAI · Katatedori Ikkyo Omote · Gyaku hanmi · 30 fps\n\n";
+      const file = new Blob(
+        [header + entries.map((e) => e.reference + "\n" + e.text).join("\n\n")],
+        { type: "text/plain;charset=utf-8" },
+      );
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(file);
+      link.download = "MAAI-ikkyo-revision.txt";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+    };
+    el("close-notes").onclick = () => dialog.close();
+    refresh();
+    dialog.showModal();
+    dialog.scrollTop = 0;
+  }
+  return { open };
+})();
+</script>
+    <script>
 // src/game.js
 "use strict";
 Maai.game = (() => {
@@ -5833,6 +8051,7 @@ Maai.game = (() => {
             ["trail", "La estela", "lotus"],
             ["book", "Cuaderno", "book"],
             ["options", "Ajustes", "gear"],
+            ["ikkyo", "Laboratorio de Ikkyo", "lotus"],
           ];
         case "wave":
           return [
@@ -6073,6 +8292,7 @@ Maai.game = (() => {
       }
     }
     pause() {
+      if (this.screen === "lab") this.study.running = false;
       if (this.screen === "play") {
         this.go("paused");
         this.sound("move");
@@ -6082,6 +8302,23 @@ Maai.game = (() => {
       const d = this.data,
         g = this.level;
       if (!id) return;
+      if (id === "ikkyo" && this.screen === "home") {
+        this.study = new Maai.study.Study(d.slow);
+        this.go("lab");
+        this.sound("select");
+        return;
+      }
+      if (this.screen === "lab" && id !== "sound") {
+        if (id === "back" && !this.study.help) {
+          if (this.study.trial) this.study.activate("trial");
+          else {
+            this.study = null;
+            this.go("home");
+            this.selected = this.items.findIndex(([key]) => key === "ikkyo");
+          }
+        } else this.study.activate(id);
+        return;
+      }
       if (this.screen === "farewell" && (id === "summary" || id === "back")) {
         this.go("result");
         return;
@@ -6208,6 +8445,7 @@ Maai.game = (() => {
     }
     tick(dt) {
       this.clock += dt;
+      if (this.screen === "lab") return this.study.tick(dt);
       if (this.reviewing) {
         this.review.tick(dt);
         return;
@@ -6491,6 +8729,7 @@ Maai.paint = (() => {
     return "";
   }
   function draw(p, app) {
+    if (app.screen === "lab") return Maai.lab.draw(p, app);
     const { box, poly, grad, line, glow, ctx, oval, sparkle } = p;
     const {
       screen,
@@ -6882,7 +9121,15 @@ Maai.paint = (() => {
         true,
       );
       title(p, 27, 29);
-      for (let i = 0; i < items.length; i++) row(i, 46, 106 + 21 * i, 164, 20);
+      for (let i = 0; i < items.length - 1; i++)
+        row(i, 46, 106 + 21 * i, 164, 20);
+      const labSelected = selected === items.length - 1;
+      brush(p, 288, 247, 193, 29, labSelected);
+      icon(p, "lotus", 303, 261, labSelected ? ivory : gold);
+      text(p, "IKKYO OMOTE", 322, 258, ivory, "left", 2, 1);
+      box(425, 254, 45, 15, labSelected ? ink : "#973622");
+      text(p, "LAB", 448, 258, gold, "center", 2, 1);
+      hit("ikkyo", 285, 247, 199, 30);
       keys(35, 262, "↑ ↓", "Elegir");
       keys(114, 262, "Enter", "Confirmar");
       music(app.fullscreen ? 463 : 492, 20);
@@ -7500,6 +9747,8 @@ Maai.instrument = function () {
   const app = new Maai.game.Game(storage, sounds.play);
   app.pointer = !!window.matchMedia?.("(pointer: coarse)").matches;
   const stage = canvas.parentElement;
+  const notes = document.getElementById("notes");
+  if (window.location?.hash === "#ikkyo") app.activate("ikkyo");
   app.fullscreen = !!(document.fullscreenEnabled && stage.requestFullscreen);
   const map = {
     ArrowLeft: "left",
@@ -7525,6 +9774,10 @@ Maai.instrument = function () {
           ? Maai.paint.failure(level, app.pointer).join(". ")
           : Maai.paint.prompt(level, app.holding, app.pointer)
         : app.items[app.selected]?.[1];
+    if (app.screen === "lab")
+      label = app.study.help
+        ? Maai.lab.faq.map((row) => row.join(" ")).join(" ")
+        : app.study.label;
     if (app.screen === "book")
       label = Maai.game.pages[app.page].body.join(" ") + " " + label;
     if (
@@ -7577,13 +9830,66 @@ Maai.instrument = function () {
   }
   function activate(id) {
     sounds.start(app.data.sound || id === "sound");
-    if (id === "full") full();
+    if (id === "notes" && app.screen === "lab") {
+      app.pause();
+      Maai.notes.open(notes, app.study, storage, redraw);
+    } else if (id === "full") full();
     else app.activate(id);
     redraw();
   }
+  const labKeys = {
+    ArrowLeft: "left",
+    ArrowRight: "right",
+    ArrowUp: "up",
+    ArrowDown: "down",
+    Space: "action",
+    Enter: "toggle",
+    NumpadEnter: "toggle",
+    KeyP: "toggle",
+    Escape: "back",
+    KeyH: "help",
+    KeyG: "guide",
+    KeyZ: "zoom",
+    KeyV: "view",
+    KeyL: "side",
+    KeyR: "speed",
+    KeyB: "mode",
+    KeyN: "notes",
+    KeyE: "trial",
+    Home: "first",
+    End: "last",
+    Digit1: "one",
+    Numpad1: "one",
+    KeyA: "west",
+    KeyD: "east",
+    KeyW: "north",
+    KeyS: "south",
+  };
   window.addEventListener("keydown", (event) => {
+    if (notes?.open) return;
     if (event.metaKey || event.ctrlKey || event.altKey) return;
     const code = event.code;
+    if (app.screen === "lab" && code !== "KeyM" && code !== "KeyF") {
+      const id = labKeys[code];
+      if (!id) return;
+      event.preventDefault();
+      const s = app.study;
+      const orbit = ["west", "east", "north", "south"].includes(id);
+      if (
+        event.repeat &&
+        !orbit &&
+        (s.trial || !["left", "right"].includes(id))
+      )
+        return;
+      if (orbit && !s.help) {
+        s.orbit(
+          s.yaw + (id === "east" ? 5 : id === "west" ? -5 : 0),
+          s.pitch + (id === "north" ? 5 : id === "south" ? -5 : 0),
+        );
+        redraw();
+      } else if (id !== "notes" || (!s.help && !s.trial)) activate(id);
+      return;
+    }
     if (map[code] || ["Enter", "NumpadEnter", "KeyZ"].includes(code))
       app.pointer = false;
     if (code === "KeyC" && app.reviewing) {
@@ -7652,6 +9958,23 @@ Maai.instrument = function () {
       (b) => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h,
     )?.id;
   }
+  let inspection = null;
+  function inspect(event) {
+    const s = app.study;
+    if (!s || s.help || s !== inspection.study) return;
+    const [x, y] = position(event);
+    if (inspection.time) {
+      if (!s.trial) s.seek(Maai.lab.frameAt(x));
+    } else {
+      const dx = x - inspection.x,
+        dy = y - inspection.y;
+      if (Math.hypot(dx, dy) > 2 || inspection.moved) {
+        inspection.moved = true;
+        s.orbit(inspection.yaw + dx * 0.84, inspection.pitch - dy * 0.54);
+      }
+    }
+    redraw();
+  }
   let scrubbing = null,
     guiding = null;
   function direct(event) {
@@ -7664,12 +9987,21 @@ Maai.instrument = function () {
     app.review.seek((x - 172) / 309);
   }
   canvas.addEventListener("pointermove", (event) => {
+    if (inspection?.id === event.pointerId) return inspect(event);
     if (guiding === event.pointerId) return direct(event);
     if (scrubbing === event.pointerId && app.reviewing) return scrub(event);
     if (event.pointerType === "touch") return;
     const id = region(event);
     canvas.style.cursor =
-      id === "floor" ? "crosshair" : id ? "pointer" : "default";
+      id === "orbit"
+        ? "grab"
+        : id === "time"
+          ? "ew-resize"
+          : id === "floor"
+            ? "crosshair"
+            : id
+              ? "pointer"
+              : "default";
     app.hover = id;
     const index = app.items.findIndex((r) => r[0] === id);
     if (index >= 0 && app.selected !== index) {
@@ -7681,13 +10013,42 @@ Maai.instrument = function () {
     app.hover = "";
   });
   canvas.addEventListener("contextmenu", (event) => event.preventDefault());
+  // Opening the modal on pointerdown can send the same tap's synthesized
+  // click to a saved note underneath the finger. Wait for the complete tap.
+  let noteTap = false;
+  canvas.addEventListener("click", (event) => {
+    if (noteTap && region(event) === "notes") activate("notes");
+    noteTap = false;
+  });
   canvas.addEventListener("pointerdown", (event) => {
     if (event.button !== 0) return;
+    noteTap = region(event) === "notes";
+    if (noteTap) {
+      app.pause();
+      return;
+    }
     event.preventDefault();
     canvas.focus({ preventScroll: true });
     const id = region(event);
     if (!id) return;
     app.pointer = true;
+    if (id === "orbit" || id === "time") {
+      if (inspection) return;
+      canvas.setPointerCapture(event.pointerId);
+      const [x, y] = position(event);
+      const { yaw, pitch } = app.study;
+      inspection = {
+        id: event.pointerId,
+        study: app.study,
+        time: id === "time",
+        x,
+        y,
+        yaw,
+        pitch,
+        moved: false,
+      };
+      return inspect(event);
+    }
     if (id === "floor") {
       canvas.setPointerCapture(event.pointerId);
       sounds.start(app.data.sound);
@@ -7713,11 +10074,19 @@ Maai.instrument = function () {
     }
   });
   canvas.addEventListener("pointerup", (event) => {
+    if (inspection?.id === event.pointerId) {
+      if (Number.isFinite(event.clientX)) inspect(event);
+      const tap =
+        !inspection.moved && !inspection.time && app.study === inspection.study;
+      inspection = null;
+      if (tap && !app.study.help && !app.study.trial) activate("toggle");
+    }
     if (guiding === event.pointerId) guiding = null;
     if (scrubbing === event.pointerId) scrubbing = null;
     app.up("p" + event.pointerId);
   });
   function cancel(event) {
+    if (inspection?.id === event.pointerId) inspection = null;
     if (guiding === event.pointerId) {
       guiding = null;
       app.pause();
@@ -7728,6 +10097,7 @@ Maai.instrument = function () {
   canvas.addEventListener("pointercancel", cancel);
   canvas.addEventListener("lostpointercapture", cancel);
   function blur() {
+    inspection = null;
     guiding = scrubbing = null;
     app.pause();
     then = undefined;

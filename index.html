@@ -7,6 +7,7 @@
       content="width=device-width, initial-scale=1, viewport-fit=cover"
     />
     <meta name="theme-color" content="#100e20" />
+    <link rel="icon" href="data:," />
     <meta
       name="description"
       content="Un juego de Aikido en pixel art. Aprende a leer la distancia de tu pareja para encender los faroles de la bahía."
@@ -54,6 +55,117 @@
         -webkit-touch-callout: none;
         outline: none;
       }
+      dialog {
+        color: #ffefc8;
+        background: #1c152b;
+        border: 1px solid #ca8156;
+        width: min(580px, 93vw);
+        max-height: 90dvh;
+        padding: 18px 22px;
+        font-size: 15px;
+        overscroll-behavior: contain;
+      }
+      dialog::backdrop {
+        background: #100c20b8;
+      }
+      @media (max-height: 480px) {
+        #notes {
+          padding: 10px 14px;
+          max-height: 94dvh;
+          font-size: 14px;
+        }
+        #notes h2 {
+          font-size: 1.04rem;
+        }
+        #notes p,
+        #notes small {
+          margin: 5px 0;
+        }
+        #notes textarea {
+          height: 60px;
+          margin: 5px 0;
+        }
+      }
+      dialog h2 {
+        margin: 0;
+        font:
+          600 1.2rem Georgia,
+          serif;
+      }
+      dialog p {
+        margin: 0.6em 0;
+        line-height: 1.4;
+        color: #ffd082;
+      }
+      dialog button {
+        border: 1px solid #915854;
+        background: #32243b;
+        color: inherit;
+        font: inherit;
+        min-height: 38px;
+        padding: 6px 12px;
+        cursor: pointer;
+      }
+      dialog button:hover {
+        border-color: #ffd082;
+      }
+      dialog header,
+      dialog footer {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      dialog header {
+        justify-content: space-between;
+      }
+      dialog small {
+        display: block;
+        margin: 10px 0;
+        color: #e3cabb;
+      }
+      dialog textarea {
+        width: 100%;
+        margin: 8px 0;
+        padding: 10px;
+        display: block;
+        background: #110d1c;
+        color: inherit;
+        border: 1px solid #a87c66;
+        font: 16px/1.3 system-ui;
+        resize: vertical;
+      }
+      dialog ol {
+        list-style: none;
+        padding: 0;
+        margin: 0;
+      }
+      dialog li {
+        border-top: 1px solid #724951;
+        padding: 10px 0;
+      }
+      dialog li div {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        justify-content: space-between;
+      }
+      dialog button:disabled {
+        opacity: 0.55;
+        cursor: default;
+      }
+      dialog li p {
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        color: inherit;
+      }
+      #save-note {
+        background: #b33120;
+        color: white;
+      }
+      #note-result {
+        color: #8df5cb;
+      }
       .sr {
         position: absolute;
         width: 1px;
@@ -98,10 +210,31 @@
         Espacio y suelta al recuperar el apoyo. En La estela, camina con las
         cuatro flechas o toca un destino. Z deshace unos pasos. R repite la
         jugada y C salta al momento clave. Escape abre la pausa y M alterna el
-        sonido.
+        sonido. En el laboratorio de Ikkyo pulsa Espacio para reproducir,
+        izquierda y derecha para recorrer fotogramas, arriba y abajo para
+        cambiar de fase y H para conocer los demás controles.
       </p>
       <div class="sr" id="status" role="status" aria-live="polite"></div>
       <aside>Gira el dispositivo para ver el muelle a mayor tamaño.</aside>
+      <dialog id="notes" aria-labelledby="notes-title">
+        <header>
+          <h2 id="notes-title">Ikkyo Omote · Revisión del instructor</h2>
+          <button type="button" id="close-notes">Volver</button>
+        </header>
+        <p id="note-frame"></p>
+        <label for="comment">¿Qué cambiarías en este momento?</label>
+        <textarea id="comment" rows="3" maxlength="1600" autofocus></textarea>
+        <footer>
+          <button id="save-note" type="button">Guardar nota</button>
+          <button id="export-notes" type="button">Descargar notas</button>
+        </footer>
+        <small
+          >Las notas se quedan en este navegador. Descárgalas para compartirlas
+          o conservar una copia.</small
+        >
+        <p id="note-result" role="status"></p>
+        <ol id="note-list"></ol>
+      </dialog>
       <noscript>Activa JavaScript para jugar.</noscript>
     </main>
     <script src="src/pixel.js"></script>
@@ -117,6 +250,14 @@
     <script src="src/ui.js"></script>
     <script src="src/pond.js"></script>
     <script src="src/garden.js"></script>
+    <script src="src/rig.js"></script>
+    <script src="src/ikkyo.js"></script>
+    <script src="src/relief.js"></script>
+    <script src="src/kimono.js"></script>
+    <script src="src/tatami.js"></script>
+    <script src="src/study.js"></script>
+    <script src="src/lab.js"></script>
+    <script src="src/notes.js"></script>
     <script src="src/game.js"></script>
     <script src="src/paint.js"></script>
     <script src="src/sound.js"></script>

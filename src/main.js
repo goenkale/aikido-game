@@ -11,6 +11,8 @@
   const app = new Maai.game.Game(storage, sounds.play);
   app.pointer = !!window.matchMedia?.("(pointer: coarse)").matches;
   const stage = canvas.parentElement;
+  const notes = document.getElementById("notes");
+  if (window.location?.hash === "#ikkyo") app.activate("ikkyo");
   app.fullscreen = !!(document.fullscreenEnabled && stage.requestFullscreen);
   const map = {
     ArrowLeft: "left",
@@ -36,6 +38,10 @@
           ? Maai.paint.failure(level, app.pointer).join(". ")
           : Maai.paint.prompt(level, app.holding, app.pointer)
         : app.items[app.selected]?.[1];
+    if (app.screen === "lab")
+      label = app.study.help
+        ? Maai.lab.faq.map((row) => row.join(" ")).join(" ")
+        : app.study.label;
     if (app.screen === "book")
       label = Maai.game.pages[app.page].body.join(" ") + " " + label;
     if (
@@ -88,13 +94,66 @@
   }
   function activate(id) {
     sounds.start(app.data.sound || id === "sound");
-    if (id === "full") full();
+    if (id === "notes" && app.screen === "lab") {
+      app.pause();
+      Maai.notes.open(notes, app.study, storage, redraw);
+    } else if (id === "full") full();
     else app.activate(id);
     redraw();
   }
+  const labKeys = {
+    ArrowLeft: "left",
+    ArrowRight: "right",
+    ArrowUp: "up",
+    ArrowDown: "down",
+    Space: "action",
+    Enter: "toggle",
+    NumpadEnter: "toggle",
+    KeyP: "toggle",
+    Escape: "back",
+    KeyH: "help",
+    KeyG: "guide",
+    KeyZ: "zoom",
+    KeyV: "view",
+    KeyL: "side",
+    KeyR: "speed",
+    KeyB: "mode",
+    KeyN: "notes",
+    KeyE: "trial",
+    Home: "first",
+    End: "last",
+    Digit1: "one",
+    Numpad1: "one",
+    KeyA: "west",
+    KeyD: "east",
+    KeyW: "north",
+    KeyS: "south",
+  };
   window.addEventListener("keydown", (event) => {
+    if (notes?.open) return;
     if (event.metaKey || event.ctrlKey || event.altKey) return;
     const code = event.code;
+    if (app.screen === "lab" && code !== "KeyM" && code !== "KeyF") {
+      const id = labKeys[code];
+      if (!id) return;
+      event.preventDefault();
+      const s = app.study;
+      const orbit = ["west", "east", "north", "south"].includes(id);
+      if (
+        event.repeat &&
+        !orbit &&
+        (s.trial || !["left", "right"].includes(id))
+      )
+        return;
+      if (orbit && !s.help) {
+        s.orbit(
+          s.yaw + (id === "east" ? 5 : id === "west" ? -5 : 0),
+          s.pitch + (id === "north" ? 5 : id === "south" ? -5 : 0),
+        );
+        redraw();
+      } else if (id !== "notes" || (!s.help && !s.trial)) activate(id);
+      return;
+    }
     if (map[code] || ["Enter", "NumpadEnter", "KeyZ"].includes(code))
       app.pointer = false;
     if (code === "KeyC" && app.reviewing) {
@@ -163,6 +222,23 @@
       (b) => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h,
     )?.id;
   }
+  let inspection = null;
+  function inspect(event) {
+    const s = app.study;
+    if (!s || s.help || s !== inspection.study) return;
+    const [x, y] = position(event);
+    if (inspection.time) {
+      if (!s.trial) s.seek(Maai.lab.frameAt(x));
+    } else {
+      const dx = x - inspection.x,
+        dy = y - inspection.y;
+      if (Math.hypot(dx, dy) > 2 || inspection.moved) {
+        inspection.moved = true;
+        s.orbit(inspection.yaw + dx * 0.84, inspection.pitch - dy * 0.54);
+      }
+    }
+    redraw();
+  }
   let scrubbing = null,
     guiding = null;
   function direct(event) {
@@ -175,12 +251,21 @@
     app.review.seek((x - 172) / 309);
   }
   canvas.addEventListener("pointermove", (event) => {
+    if (inspection?.id === event.pointerId) return inspect(event);
     if (guiding === event.pointerId) return direct(event);
     if (scrubbing === event.pointerId && app.reviewing) return scrub(event);
     if (event.pointerType === "touch") return;
     const id = region(event);
     canvas.style.cursor =
-      id === "floor" ? "crosshair" : id ? "pointer" : "default";
+      id === "orbit"
+        ? "grab"
+        : id === "time"
+          ? "ew-resize"
+          : id === "floor"
+            ? "crosshair"
+            : id
+              ? "pointer"
+              : "default";
     app.hover = id;
     const index = app.items.findIndex((r) => r[0] === id);
     if (index >= 0 && app.selected !== index) {
@@ -192,13 +277,42 @@
     app.hover = "";
   });
   canvas.addEventListener("contextmenu", (event) => event.preventDefault());
+  // Opening the modal on pointerdown can send the same tap's synthesized
+  // click to a saved note underneath the finger. Wait for the complete tap.
+  let noteTap = false;
+  canvas.addEventListener("click", (event) => {
+    if (noteTap && region(event) === "notes") activate("notes");
+    noteTap = false;
+  });
   canvas.addEventListener("pointerdown", (event) => {
     if (event.button !== 0) return;
+    noteTap = region(event) === "notes";
+    if (noteTap) {
+      app.pause();
+      return;
+    }
     event.preventDefault();
     canvas.focus({ preventScroll: true });
     const id = region(event);
     if (!id) return;
     app.pointer = true;
+    if (id === "orbit" || id === "time") {
+      if (inspection) return;
+      canvas.setPointerCapture(event.pointerId);
+      const [x, y] = position(event);
+      const { yaw, pitch } = app.study;
+      inspection = {
+        id: event.pointerId,
+        study: app.study,
+        time: id === "time",
+        x,
+        y,
+        yaw,
+        pitch,
+        moved: false,
+      };
+      return inspect(event);
+    }
     if (id === "floor") {
       canvas.setPointerCapture(event.pointerId);
       sounds.start(app.data.sound);
@@ -224,11 +338,19 @@
     }
   });
   canvas.addEventListener("pointerup", (event) => {
+    if (inspection?.id === event.pointerId) {
+      if (Number.isFinite(event.clientX)) inspect(event);
+      const tap =
+        !inspection.moved && !inspection.time && app.study === inspection.study;
+      inspection = null;
+      if (tap && !app.study.help && !app.study.trial) activate("toggle");
+    }
     if (guiding === event.pointerId) guiding = null;
     if (scrubbing === event.pointerId) scrubbing = null;
     app.up("p" + event.pointerId);
   });
   function cancel(event) {
+    if (inspection?.id === event.pointerId) inspection = null;
     if (guiding === event.pointerId) {
       guiding = null;
       app.pause();
@@ -239,6 +361,7 @@
   canvas.addEventListener("pointercancel", cancel);
   canvas.addEventListener("lostpointercapture", cancel);
   function blur() {
+    inspection = null;
     guiding = scrubbing = null;
     app.pause();
     then = undefined;

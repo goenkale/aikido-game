@@ -1,0 +1,316 @@
+"use strict";
+Maai.study = (() => {
+  const { fps, phases, last } = Maai.ikkyo;
+  const { clamp } = Maai.rig;
+  const views = [
+    ["Oblicua", 203, 22],
+    ["Perfil", 0, 10],
+    ["Frontal", 150, 27],
+    ["Cenital", 28, 90],
+  ];
+  const guides = ["Guías", "Apoyos", "Contacto", "Rastro"];
+  const zooms = ["General", "Manos", "Pies"];
+  const modes = ["Continuo", "Por fases", "Bucle fase", "Bucle todo"];
+  const speeds = [1, 0.5, 0.25];
+  const cue = [37, 64, 108, 151];
+  const verbs = ["Entrada", "Desequilibrio", "Descenso", "Inmovilización"];
+  const glyph = { up: "↑", right: "→", down: "↓", action: "Espacio", one: "1" };
+  const pad = (n) => String(n).padStart(3, "0");
+
+  // This rehearsal has no access to the campaign save. Guided and
+  // unprompted passes precede a timed single-key trial in the same visit.
+  class Rehearsal {
+    constructor() {
+      this.pass = 0;
+      this.restart();
+    }
+    restart() {
+      this.index = 0;
+      this.state = "ready";
+    }
+    get expected() {
+      return this.pass === 2
+        ? "one"
+        : ["up", "right", "down", "action"][this.index];
+    }
+    get title() {
+      return ["Con ayuda", "De memoria", "Con una tecla"][this.pass];
+    }
+    get hint() {
+      const name = glyph[this.expected];
+      switch (this.state) {
+        case "ready":
+          return [
+            "Aprende la secuencia con las pausas.",
+            "Repite la secuencia sin pistas.",
+            "Pulsa 1 justo cuando uke te agarre.",
+          ][this.pass];
+        case "waiting":
+          return this.pass === 0
+            ? verbs[this.index] + " · Pulsa " + name
+            : "¿Qué movimiento sigue?";
+        case "mistake":
+          return "Tocaba " + name + " · Vuelve a probar.";
+        case "early":
+          return "Aún no había agarre. Espera al contacto.";
+        case "late":
+          return "El agarre ya ha pasado. Prueba antes.";
+        case "done":
+          return [
+            "Secuencia completada. Ahora sin pistas.",
+            "Ya puedes probar la tecla 1 en este ensayo.",
+            "Ikkyo ejecutado con una tecla.",
+          ][this.pass];
+        case "moving":
+          return this.pass === 2 && this.index === 0
+            ? "Pulsa 1 al ver el agarre."
+            : "Observa el movimiento.";
+      }
+    }
+    get pending() {
+      return (
+        this.state === "waiting" ||
+        (this.pass === 2 && this.state === "moving" && this.index === 0)
+      );
+    }
+    input(view, id) {
+      if (id === "restart") {
+        this.restart();
+        view.seek(0);
+        return;
+      }
+      if (
+        id === "toggle" ||
+        (id === "action" && (!this.pending || this.pass === 2))
+      ) {
+        if (this.state === "moving") {
+          view.running = !view.running;
+          return;
+        }
+        if (this.pending) return;
+        if (this.state === "done") this.pass = Math.min(this.pass + 1, 2);
+        this.index = 0;
+        this.state = "moving";
+        view.seek(0);
+        view.running = true;
+        return;
+      }
+      if (!Object.hasOwn(glyph, id)) return;
+      if (!this.pending) return;
+      if (this.pass === 2) {
+        if (id !== "one" || !view.running) return;
+        if (view.frame < 33) {
+          this.state = "early";
+          view.running = false;
+          return;
+        }
+      } else if (id !== this.expected) {
+        this.state = "mistake";
+        view.running = false;
+        return;
+      }
+      this.index++;
+      this.state = "moving";
+      view.running = true;
+    }
+    advance(view, next) {
+      if (this.pass === 2 && this.index === 0 && next >= 43 - 1e-8) {
+        view.seek(43);
+        this.state = "late";
+      } else if (
+        this.pass < 2 &&
+        this.index < cue.length &&
+        next >= cue[this.index]
+      ) {
+        view.seek(cue[this.index]);
+        this.state = "waiting";
+      } else if (next >= last) {
+        view.seek(last);
+        this.state = "done";
+      } else view.time = next;
+    }
+  }
+
+  class Study {
+    constructor(slow = false) {
+      this.time = 0;
+      this.running = false;
+      this.mirror = false;
+      this.mode = 0;
+      this.guide = 0;
+      this.zoom = 0;
+      this.speed = slow ? 1 : 0;
+      this.help = false;
+      this.preset(0);
+      this.trial = null;
+    }
+    get frame() {
+      return Math.floor(this.time + 1e-8);
+    }
+    get index() {
+      return phases.findLastIndex((p) => p.start <= this.frame);
+    }
+    get current() {
+      return phases[this.index];
+    }
+    get viewName() {
+      return views[this.view]?.[0] ?? "Libre";
+    }
+    get label() {
+      const detail = this.trial ? this.trial.hint : this.current.note;
+      return (
+        "Laboratorio de Katatedori Ikkyo Omote. " +
+        this.current.name +
+        ". Muñeca " +
+        (this.mirror ? "izquierda" : "derecha") +
+        " de tori. Vista " +
+        this.viewName +
+        ". " +
+        zooms[this.zoom] +
+        ". " +
+        (this.guide ? guides[this.guide] + ". " : "") +
+        (this.running
+          ? "Reproduciendo. "
+          : "Pausa. Fotograma " + this.frame + ". ") +
+        detail
+      );
+    }
+    get reference() {
+      return (
+        "F" +
+        pad(this.frame) +
+        " · " +
+        this.current.name +
+        " · Tori " +
+        (this.mirror ? "I" : "D") +
+        " · " +
+        this.viewName +
+        " (" +
+        this.yaw +
+        "°, " +
+        this.pitch +
+        "°) · " +
+        zooms[this.zoom] +
+        (this.guide ? " · " + guides[this.guide] : "")
+      );
+    }
+    preset(index) {
+      this.view = index;
+      [, this.yaw, this.pitch] = views[index];
+    }
+    orbit(yaw, pitch) {
+      this.view = -1;
+      this.yaw = ((Math.round(yaw) % 360) + 360) % 360;
+      this.pitch = clamp(Math.round(pitch), 5, 90);
+    }
+    seek(n) {
+      this.running = false;
+      this.time = clamp(Math.round(n), 0, last);
+    }
+    jump(i) {
+      this.seek(phases[clamp(i, 0, phases.length - 1)].mark);
+    }
+    activate(id) {
+      if (this.help) {
+        if (["back", "toggle", "help", "action"].includes(id))
+          this.help = false;
+        return;
+      }
+      switch (id) {
+        case "help":
+          this.running = false;
+          this.help = true;
+          return;
+        case "view":
+          this.preset((this.view + 1) % views.length);
+          return;
+        case "side":
+          this.mirror = !this.mirror;
+          return;
+        case "guide":
+          this.guide = (this.guide + 1) % guides.length;
+          return;
+        case "zoom":
+          this.zoom = (this.zoom + 1) % zooms.length;
+          return;
+        case "speed":
+          this.speed = (this.speed + 1) % speeds.length;
+          return;
+        case "trial":
+          if (this.trial) {
+            this.trial = null;
+            const { frame, ...view } = this.returnView;
+            Object.assign(this, view);
+            this.seek(frame);
+          } else {
+            const { frame, guide, zoom, mirror, yaw, pitch, view, speed } =
+              this;
+            this.returnView = {
+              frame,
+              guide,
+              zoom,
+              mirror,
+              yaw,
+              pitch,
+              view,
+              speed,
+            };
+            this.guide = this.zoom = 0;
+            this.preset(0);
+            this.trial = new Rehearsal();
+            this.seek(0);
+          }
+          return;
+      }
+      if (this.trial) return this.trial.input(this, id);
+      if (id.startsWith("phase")) return this.jump(Number(id.slice(5)));
+      switch (id) {
+        case "mode":
+          this.mode = (this.mode + 1) % modes.length;
+          break;
+        case "left":
+          this.seek(this.frame - 1);
+          break;
+        case "right":
+          this.seek(this.frame + 1);
+          break;
+        case "up":
+          this.jump(this.index - 1);
+          break;
+        case "down":
+          this.jump(this.index + 1);
+          break;
+        case "first":
+          this.seek(0);
+          break;
+        case "last":
+          this.seek(last);
+          break;
+        case "action":
+        case "toggle":
+          if (!this.running && this.frame === last)
+            this.seek(this.mode === 2 ? this.current.start : 0);
+          this.running = !this.running;
+          break;
+      }
+    }
+    tick(dt) {
+      if (!this.running || this.help) return;
+      const next = this.time + dt * fps * speeds[this.speed];
+      if (this.trial) return this.trial.advance(this, next);
+      if (this.mode === 1) {
+        const ahead = phases.find((p) => p.mark > this.frame);
+        if (ahead && next >= ahead.mark - 1e-8) return this.seek(ahead.mark);
+      }
+      if (this.mode >= 2) {
+        const start = this.mode === 2 ? this.current.start : 0;
+        const end =
+          (this.mode === 2 ? phases[this.index + 1]?.start : null) ?? last + 1;
+        this.time = start + ((next - start) % (end - start));
+        if (this.time >= end - 1e-8) this.time = start;
+      } else if (next >= last - 1e-8) this.seek(last);
+      else this.time = next;
+    }
+  }
+  return { Study, views, guides, zooms, speeds, modes, pad, glyph };
+})();
