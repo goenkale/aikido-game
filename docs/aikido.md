@@ -23,6 +23,16 @@ La secuencia del juego es ficticia. Reduce el encuentro a unas pocas decisiones 
 
 En **Dos aguas** la marcha de la pareja depende de cuándo pisa el protagonista un reflejo. Esta relación es un experimento de diseño para observar la iniciativa. No pretende predecir que una persona real vaya a frenar o acelerar ante el mismo movimiento.
 
+## La ola · Recibir y recuperar
+
+En esta práctica el jugador lleva a uke. La pareja puede desplazar la mano y detenerse o continuar el movimiento. A veces basta un paso. Interesa que el jugador siga observando después del primer gesto y vuelva a situarse frente a su pareja.
+
+- [United Kingdom Aikikai, Technical Direction, apartado Ukemi](https://ukaikikai.org.uk/technical-direction-in-the-uka/). Vincula la recepción a la recuperación del equilibrio y desaconseja dar por hecho el desenlace. De ahí vienen los pasos cortos, los cambios de intención y la recuperación como segunda decisión.
+- [Real Federación Española de Judo y Deportes Asociados, programa de Aikido, p. 6](https://www.rfejudo.com/documentos/efn/programas/Programa-cinto-negro-1%C2%BA-a-6%C2%BA-Dan-de-Aikido.pdf#page=6). Distingue la caída rodada adelante y la caída hacia atrás de la rodada hacia atrás. La ola representa una rodada adelante y una recepción atrás con retorno, sin voltereta posterior.
+- [Spain Aikikai, reglamento de enseñanza y grado, p. 27](https://spainaikikai.org/wp-content/uploads/2017/01/01-RGTO-CEG-ASA-v1-7.pdf#page=27). Distingue las direcciones mae, ushiro y yoko. En la pantalla lateral solo se juegan las dos primeras.
+
+La altura de la luz es una convención de la interfaz. No existe aquí una simulación de contacto físico. Las animaciones y el momento de soltar una tecla no enseñan cómo caer ni cómo proyectar a una persona. Contrastarlas con un instructor antes de atribuirles valor como demostración corporal.
+
 ### Preguntas para una sesión con practicantes
 
 ¿Se distingue la iniciativa de limitarse a esperar una señal? ¿El giro parece conectado a la pareja o independiente de ella? ¿Se comprende que la luz marca un objetivo ficticio? Probar con ambos lados y con velocidades nuevas antes de afirmar transferencia. Pendiente de contraste presencial.
