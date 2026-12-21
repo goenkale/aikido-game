@@ -1,0 +1,319 @@
+"use strict";
+Maai.ikkyo = (() => {
+  const {
+    track,
+    add,
+    mul,
+    sub,
+    lerp,
+    unit,
+    bend,
+    reflect,
+    up,
+    clamp,
+    ramp,
+    direction,
+    body,
+    foot,
+    arm,
+  } = Maai.rig;
+  const fps = 30,
+    last = 324;
+  // start, representative frame for review, name and a question for the instructor
+  const phases = [
+    [0, 0, "Kamae", "¿Cómo ves la guardia y la distancia inicial?"],
+    [15, 37, "Katatedori", "¿Se cierra la mano sobre la muñeca adecuada?"],
+    [43, 58, "Irimi", "¿Coinciden el paso y el cambio de manos?"],
+    [65, 75, "Kuzushi", "¿Se aprecia el desequilibrio de uke?"],
+    [83, 99, "Ikkyo", "¿Cómo se relacionan el codo y el avance de tori?"],
+    [112, 134, "Descenso", "¿Cuándo reciben el peso la mano y las rodillas?"],
+    [154, 173, "Osae", "¿Dónde quedan la muñeca, el codo y las rodillas?"],
+    [195, 266, "Zanshin", "¿Hay espacio y atención al soltar y levantarse?"],
+  ].map(([start, mark, name, note]) => ({ start, mark, name, note }));
+
+  // Once uke turns, author the rests in the new frame of reference.
+  // a = across the shoulders, b = towards the head, relative to uke's
+  // pelvis on the mat. The approach is written in world coordinates.
+  const forward = direction(-60),
+    right = direction(30);
+  function ground(a, b) {
+    const [x, , z] = add(add([85, 0, -55], right, a), forward, b);
+    return [x, z];
+  }
+  function rest(t, a, h, b, ...angles) {
+    const [x, z] = ground(a, b);
+    return [t, x, h, z, ...angles];
+  }
+  function step(t, a, b, ...angles) {
+    return [t, ...ground(a, b), ...angles];
+  }
+
+  // Pelvis, facing, inclination, shoulder roll, gaze and head inclination.
+  const tori = track([
+    [0, -70, 88, 0, -24, 3, 0, 24, 3],
+    [16, -70, 87, 0, -24, 3, 0, 24, 3],
+    [37, -69, 86, 0, -23, 4, 0, 23, 6],
+    [45, -63, 83, 2, -14, 5, 0, 12, 10],
+    [57, -46, 79, 10, 5, 6, 0, -7, 4],
+    [68, -37, 85, 11, 6, 5, -2, -10, 0],
+    [75, -33, 87, 9, 2, 6, -3, -9, 0],
+    [86, -26, 83, 8, -21, 9, -2, -4, 12],
+    [98, -13, 80, -4, -43, 12, 1, 1, 22],
+    [110, 10, 78, -32, -53, 18, 3, -2, 31],
+    [120, 23, 73, -50, -57, 29, 3, 0, 39],
+    rest(131, -51, 61, -4, -60, 36, 2, 0, 50),
+    rest(143, -51, 46, 9, -60, 42, 1, 0, 54),
+    rest(157, -51, 30, 10, -60, 40, 0, 0, 51),
+    rest(169, -51, 30, 10, -60, 39, 0, 0, 53),
+    rest(187, -51, 30, 10, -60, 39, 0, 0, 53),
+    rest(197, -51, 31, 10, -60, 28, 0, 9, 40),
+    rest(209, -51, 45, 15, -60, 5, 0, 26, 22),
+    rest(218, -55, 53, 21, -48, 5, 0, 30, 23),
+    rest(236, -66, 57, 21, -24, 14, 0, 41, 20),
+    rest(254, -77, 83, 4, 4, 6, 0, 20, 16),
+    rest(270, -96, 86, -10, 8, 4, 0, 16, 12),
+    rest(287, -112, 82, -23, 8, 3, 0, 20, 6),
+    rest(304, -127, 87, -35, 6, 3, 0, 24, 3),
+    rest(last, -127, 88, -35, 6, 3, 0, 24, 3),
+  ]);
+  const uke = track([
+    [0, 101, 88, 0, 202, 3, 0, -22, 3],
+    [13, 101, 87, 0, 202, 3, 0, -22, 3],
+    [26, 71, 79, 0, 202, 5, -2, -22, 7],
+    [34, 50, 82, 0, 203, 6, -2, -23, 8],
+    [43, 51, 86, 0, 203, 5, 0, -23, 5],
+    [54, 51, 86, 0, 207, 4, 1, -25, 5],
+    [67, 54, 87, -1, 205, -1, 7, -23, 1],
+    [75, 57, 87, -2, 207, -5, 11, -21, -4],
+    [85, 57, 85, -6, 226, 9, 10, -16, 10],
+    [98, 64, 80, -19, 268, 33, 8, -14, 23],
+    [110, 73, 71, -34, 290, 51, 5, 0, 38],
+    [121, 79, 56, -48, 298, 65, 4, 0, 52],
+    rest(134, 0, 33, -1, 300, 75, 3, 0, 68),
+    rest(146, 0, 16, 0, 300, 86, 1, 0, 82),
+    rest(155, 0, 12, 0, 300, 90, 0, 0, 90),
+    rest(195, 0, 12, 0, 300, 90, 0, 0, 90),
+    rest(207, 0, 18, -1.5, 300, 78, 0, 0, 56),
+    rest(223, 0, 39, -11, 300, 60, 0, 0, 46),
+    rest(237, 0, 49, -36, 300, 34, 0, 0, 29),
+    rest(248, 1, 51, -45, 291, 8, 0, -35, 14),
+    rest(264, 8, 59, -42, 257, 14, 0, -40, 10),
+    rest(281, 17, 82, -36, 229, 6, 0, -20, 7),
+    rest(300, 34, 87, -35, 232, 3, 0, -22, 3),
+    rest(last, 34, 88, -35, 232, 3, 0, -22, 3),
+  ]);
+
+  // Flat ankle position, foot direction, heel angle and floor clearance.
+  const tFeet = [
+    track([
+      [0, -95, -11, -53, 0, 0],
+      [53, -95, -11, -53, 0, 0],
+      [65, -56, -19, -34, 10, 7],
+      [79, -21, -25, -44, 0, 0],
+      [109, -21, -25, -44, 0, 0],
+      [119, 5, -54, -52, 18, 6],
+      step(128, -64, -29, -60, 0, 0),
+      step(135, -64, -29, -60, 55, 0),
+      step(155, -64, -29, -60, 176, 0),
+      step(201, -64, -29, -60, 176, 0),
+      step(217, -64, -29, -60, 90, 0),
+      step(226, -64, -29, -60, 90, 0),
+      step(239, -55, 19, -7, 23, 10),
+      step(248, -53, 21, 20, 0, 0),
+      step(257, -53, 21, 20, 0, 0),
+      step(270, -95, 20, 3, 10, 7),
+      step(283, -152, -24, -21, 0, 0),
+    ]),
+    track([
+      [0, -45, 11, 0, 0, 0],
+      [42, -45, 11, 0, 0, 0],
+      [51, -24, 27, 6, 4, 5],
+      [61, -4, 28, 0, 0, 0],
+      [81, -4, 28, 0, 0, 0],
+      [90, -4, 28, -34, 0, 0],
+      [98, -11, -6, -53, 18, 8],
+      step(114, -38, -29, -60, 0, 0),
+      step(121, -38, -29, -60, 0, 0),
+      step(136, -38, -29, -60, 90, 0),
+      step(155, -38, -29, -60, 176, 0),
+      step(201, -38, -29, -60, 176, 0),
+      step(217, -38, -29, -60, 90, 0),
+      step(235, -38, -29, -60, 90, 0),
+      step(246, -67, -28, 3, 24, 8),
+      step(256, -84, -21, 30, 0, 0),
+      step(277, -84, -21, 30, 0, 0),
+      step(289, -94, -37, 30, 8, 6),
+      step(302, -102, -46, 30, 0, 0),
+    ]),
+  ];
+  const uFeet = [
+    track([
+      [0, 76, 11, 180, 0, 0],
+      [14, 76, 11, 180, 0, 0],
+      [23, 47, 14, 180, 0, 6],
+      [32, 24, 11, 180, 0, 0],
+      [75, 24, 11, 180, 0, 0],
+      [96, 24, 11, 275, 0, 0],
+      [110, 24, 11, 300, 82, 0],
+      step(121, -14, -103, 300, 113, 4),
+      step(134, -13, -116, 300, 149, 1),
+      step(150, -13, -120, 300, 176, 0),
+      step(223, -13, -120, 300, 176, 0),
+      step(239, -13, -120, 300, 96, 0),
+      step(246, -13, -120, 300, 96, 0),
+      step(261, -25, -63, 228, 35, 12),
+      step(271, -12, -45, 210, 0, 0),
+      step(284, -12, -45, 210, 0, 0),
+      step(292, 0, -46, 210, 10, 5),
+      step(300, 9, -46, 210, 0, 0),
+    ]),
+    track([
+      [0, 126, -11, 230, 0, 0],
+      [23, 126, -11, 230, 0, 0],
+      [32, 103, -13, 230, 12, 6],
+      [42, 78, -11, 230, 0, 0],
+      [78, 78, -11, 230, 0, 0],
+      [87, 86, -30, 260, 5, 7],
+      [98, 89, -45, 287, 0, 0],
+      [106, 89, -45, 287, 0, 0],
+      step(121, 23, -53, 296, 60, 8),
+      step(134, 18, -100, 300, 115, 3),
+      step(150, 13, -120, 300, 176, 0),
+      step(223, 13, -120, 300, 176, 0),
+      step(240, 13, -120, 300, 96, 0),
+      step(259, 13, -120, 300, 96, 0),
+      step(273, 44, -73, 268, 37, 11),
+      step(283, 59, -24, 261, 0, 0),
+    ]),
+  ];
+
+  // The receiving arm leads the whole phrase. First, the palm closes on
+  // tori's wrist. Then the wrist and elbow become the two shared targets.
+  const contact = track([
+    [33, -19, 107, 15],
+    [41, -19, 107, 15],
+    [51, -11, 116, 11],
+    [63, -2, 140, 11],
+    [74, 1, 154, 7],
+    [83, 5, 144, -20],
+    [98, 2, 108, -60],
+    [110, 13, 87, -88],
+    rest(123, -76, 57, 40),
+    rest(136, -79, 29, 52),
+    rest(156, -82, 6, 56),
+    rest(202, -82, 6, 56),
+    rest(214, -53, 5, 52),
+    rest(222, -31, 5, 38),
+  ]);
+  const pole = track([
+    [0, 0, -1, 0.3],
+    [38, 0, -1, 0.3],
+    [54, 0, -0.6, 1],
+    [68, 0, 0.6, 1],
+    [80, 0, 1, 0.55],
+    [100, 0, 1, 0.15],
+    [116, 0, 1, 0.4],
+    [148, 0, 0.12, 1],
+    [200, 0, 0.12, 1],
+    [217, -0.4, 0, 1],
+    [239, 0, -1, 0.4],
+  ]);
+  const free = track([
+    [0, 32, -40, 0],
+    [33, 18, -53, 0],
+    [66, 14, -55, 5],
+    [80, 17, -52, 12],
+    [99, 34, -44, 14],
+    [119, 23, -42, 5],
+    [145, 30, -15, 14],
+    [163, 21, -10, 2],
+    [215, 21, -10, 2],
+    [249, 32, -45, 1],
+    [295, 32, -40, 0],
+  ]);
+  const elbowCatch = track([
+    [50, 0, 0, 0],
+    [55, 4, 0, 7],
+    [59, 5, 2, 7],
+    [67, 0, 0, 0],
+  ]);
+  const support = track([
+    rest(121, 33, 5, 46),
+    rest(139, 33, 5, 46),
+    rest(157, 27, 5, 70),
+    rest(194, 27, 5, 70),
+    rest(211, 32, 5, 47),
+    rest(230, 32, 5, 47),
+  ]);
+  function guard(actor, i, [f, h, s]) {
+    const { forward, right } = actor.basis;
+    return add(
+      add(add(actor.shoulders[i], unit([forward[0], 0, forward[2]]), f), up, h),
+      right,
+      i ? s : -s,
+    );
+  }
+  function pose(frame, mirror = false) {
+    const f = clamp(frame, 0, last);
+    const t = body(
+      tori(f),
+      tFeet.map((fn) => foot(fn(f))),
+    );
+    const u = body(
+      uke(f),
+      uFeet.map((fn) => foot(fn(f))),
+      72 * ramp(f, 126, 150) * (1 - ramp(f, 196, 219)),
+    );
+    const grip = ramp(f, 30, 35) * (1 - ramp(f, 49, 61));
+    const hold = ramp(f, 36, 49) * (1 - ramp(f, 187, 201));
+    const control = ramp(f, 51, 67) * (1 - ramp(f, 189, 204));
+    const engaged = ramp(f, 22, 33) * (1 - ramp(f, 219, 241));
+    const uPalm = lerp(guard(u, 0, [45, -30, -15]), contact(f), engaged);
+    const active = arm(u, 0, uPalm, pole(f), grip);
+    const hand = lerp(
+      guard(u, 1, free(f)),
+      support(f),
+      ramp(f, 107, 130) * (1 - ramp(f, 218, 244)),
+    );
+    arm(
+      u,
+      1,
+      hand,
+      lerp(
+        add(mul(u.basis.right, 0.65), [0, -1, 0.8]),
+        add(right, forward, -0.5),
+        ramp(f, 121, 147) * (1 - ramp(f, 202, 230)),
+      ),
+    );
+    const catchPoint = add(active.wrist, [-3, 4, -2]);
+    const direct = add(active.elbow, [-4, 3, 2]);
+    const connect = add(
+      lerp([-19, 107, 15], active.palm, ramp(f, 32, 33)),
+      up,
+      -4,
+    );
+    const out = add(mul(t.basis.right, 0.55), [0, -1, 0]);
+    const bent = bend(t.shoulders[1], connect, out, 32, 27);
+    const palm = add(connect, unit(sub(connect, bent)), 7);
+    const lead = lerp(palm, guard(t, 1, [46, -30, -6]), ramp(f, 163, 193));
+    const guide = lerp(guard(t, 0, [31, -41, 2]), catchPoint, hold);
+    arm(t, 0, guide, add(mul(t.basis.right, -0.55), [0, -1, 0]), hold);
+    arm(
+      t,
+      1,
+      add(lerp(lead, direct, control), elbowCatch(f)),
+      out,
+      0.5 * control,
+    );
+    return {
+      t: mirror ? reflect(t) : t,
+      u: mirror ? reflect(u) : u,
+      mirror,
+      frame: f,
+      grip,
+      hold,
+      control,
+    };
+  }
+  return { fps, last, phases, pose };
+})();
