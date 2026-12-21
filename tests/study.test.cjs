@@ -146,6 +146,7 @@ test("One-key timing trial requires both passes, rejects early and late inputs, 
         v.tick(frame / fps);
         v.activate("one");
         assert.equal(t.index, 1);
+        assert.equal(t.trigger, frame);
         for (let i = 0; i < 11 * hz; i++) v.tick(1 / hz);
         assert.equal(t.state, "done");
         assert.equal(v.frame, last);

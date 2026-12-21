@@ -126,7 +126,30 @@ Maai.tatami = (() => {
     ctx.clip();
     ctx.drawImage(straw, 0, 0);
     // Tatami seams and a few scattered blossoms are fixed to the floor.
+    // In a close-up a seam may span over 2,500 pixels. Avoid sending
+    // thousands of hidden pixels to Canvas on every frame of the orbit.
+    const bottom = max(0, wallY);
     function stripe(a, b, axis) {
+      const first = project(a),
+        last = project(b);
+      let from = 0,
+        to = 1;
+      for (let i = 0; i < 2; i++) {
+        const lo = (i ? bottom : 0) - 6,
+          hi = (i ? 288 : 512) + 6;
+        const x = first[i],
+          dx = last[i] - x;
+        if (Math.abs(dx) < 1e-6) {
+          if (x < lo || x > hi) return;
+        } else {
+          const l = (lo - x) / dx,
+            h = (hi - x) / dx;
+          from = max(from, min(l, h));
+          to = min(to, max(l, h));
+          if (from >= to) return;
+        }
+      }
+      if (to < 1 || from > 0) [a, b] = [lerp(a, b, from), lerp(a, b, to)];
       const xy = (p, w) => project(add(p, axis, w)).slice(0, 2);
       poly(
         "#533a3f",

@@ -1,6 +1,6 @@
 "use strict";
 Maai.study = (() => {
-  const { fps, phases, last } = Maai.ikkyo;
+  const { fps, phases, last, entry } = Maai.ikkyo;
   const { clamp } = Maai.rig;
   const views = [
     ["Oblicua", 203, 22],
@@ -26,6 +26,7 @@ Maai.study = (() => {
     }
     restart() {
       this.index = 0;
+      this.trigger = null;
       this.state = "ready";
     }
     get expected() {
@@ -41,7 +42,7 @@ Maai.study = (() => {
       switch (this.state) {
         case "ready":
           return [
-            "Aprende la secuencia con las pausas.",
+            "Aprende la secuencia para habilitar la tecla 1.",
             "Repite la secuencia sin pistas.",
             "Pulsa 1 justo cuando uke te agarre.",
           ][this.pass];
@@ -54,7 +55,7 @@ Maai.study = (() => {
         case "early":
           return "Aún no había agarre. Espera al contacto.";
         case "late":
-          return "El agarre ya ha pasado. Prueba antes.";
+          return "Pasó el momento de entrar. Prueba antes.";
         case "done":
           return [
             "Secuencia completada. Ahora sin pistas.",
@@ -90,6 +91,7 @@ Maai.study = (() => {
         if (this.pending) return;
         if (this.state === "done") this.pass = Math.min(this.pass + 1, 2);
         this.index = 0;
+        this.trigger = null;
         this.state = "moving";
         view.seek(0);
         view.running = true;
@@ -99,11 +101,12 @@ Maai.study = (() => {
       if (!this.pending) return;
       if (this.pass === 2) {
         if (id !== "one" || !view.running) return;
-        if (view.frame < 33) {
+        if (view.frame < entry.start) {
           this.state = "early";
           view.running = false;
           return;
         }
+        this.trigger = view.frame;
       } else if (id !== this.expected) {
         this.state = "mistake";
         view.running = false;
@@ -114,8 +117,8 @@ Maai.study = (() => {
       view.running = true;
     }
     advance(view, next) {
-      if (this.pass === 2 && this.index === 0 && next >= 43 - 1e-8) {
-        view.seek(43);
+      if (this.pass === 2 && this.index === 0 && next >= entry.end - 1e-8) {
+        view.seek(entry.end);
         this.state = "late";
       } else if (
         this.pass < 2 &&
@@ -157,7 +160,9 @@ Maai.study = (() => {
       return views[this.view]?.[0] ?? "Libre";
     }
     get label() {
-      const detail = this.trial ? this.trial.hint : this.current.note;
+      let detail = this.trial ? this.trial.hint : this.current.note;
+      if (this.trial?.trigger != null)
+        detail += " Entrada en F" + pad(this.trial.trigger) + ".";
       return (
         "Laboratorio de Katatedori Ikkyo Omote. " +
         this.current.name +

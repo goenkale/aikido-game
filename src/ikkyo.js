@@ -6,6 +6,7 @@ Maai.ikkyo = (() => {
     mul,
     sub,
     lerp,
+    norm,
     unit,
     bend,
     reflect,
@@ -31,6 +32,22 @@ Maai.ikkyo = (() => {
     [154, 173, "Osae", "¿Dónde quedan la muñeca, el codo y las rodillas?"],
     [195, 266, "Zanshin", "¿Hay espacio y atención al soltar y levantarse?"],
   ].map(([start, mark, name, note]) => ({ start, mark, name, note }));
+
+  // Frames in which a closed grasp precedes the prepared entry.
+  const entry = { start: 33, end: phases[2].start };
+  // Finger closure and sleeve travel start before two surfaces meet.
+  // Show contacts only when the corresponding joints are also close,
+  // including the brief interval when both wrists are held.
+  function contacts({ t, u, mirror, grip, hold, control }) {
+    const i = mirror ? 1 : 0;
+    const target = u.arms[i],
+      hand = t.arms[1 - i];
+    return {
+      toriWrist: grip >= 0.5 && norm(sub(target.palm, hand.wrist)) <= 7,
+      ukeWrist: hold >= 0.5 && norm(sub(t.arms[i].palm, target.wrist)) <= 7,
+      ukeElbow: control >= 0.1 && norm(sub(hand.palm, target.elbow)) <= 12.5,
+    };
+  }
 
   // Once uke turns, author the rests in the new frame of reference.
   // a = across the shoulders, b = towards the head, relative to uke's
@@ -346,5 +363,5 @@ Maai.ikkyo = (() => {
       control,
     };
   }
-  return { fps, last, phases, pose };
+  return { fps, last, phases, pose, entry, contacts };
 })();

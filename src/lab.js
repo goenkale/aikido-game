@@ -2,7 +2,7 @@
 Maai.lab = (() => {
   const { text, icon, brush, diamond, gold, ivory, soft, ink, width } = Maai.ui;
   const { guides, zooms, speeds, modes, pad, glyph } = Maai.study;
-  const { last, fps, phases, pose } = Maai.ikkyo;
+  const { last, fps, phases, pose, contacts, entry } = Maai.ikkyo;
   const { clamp, lerp } = Maai.rig;
   const { camera, active, scene } = Maai.tatami;
   const mint = "#8df5cb",
@@ -40,7 +40,6 @@ Maai.lab = (() => {
     const { box, line } = p;
     const arm = active(frame);
     const wrist = frame.t.arms[frame.mirror ? 0 : 1].wrist;
-    const first = frame.frame < 49;
     function tag(x, y, label, c) {
       const w = width(label) + 10;
       box(x - w / 2, y - 6, w, 14, "#120e24eb");
@@ -66,27 +65,32 @@ Maai.lab = (() => {
       diamond(p, 122, 43, gold, 3);
       diamond(p, 192, 43, mint, 3);
     } else if (guide === 2) {
+      const touch = contacts(frame);
       const controls = [
-        [
-          first ? wrist : arm.wrist,
-          first ? frame.grip : frame.hold,
-          "Muñeca",
-          gold,
-        ],
-        [arm.elbow, frame.control, "Codo", mint],
+        [wrist, touch.toriWrist, "Muñeca de tori", gold, -1],
+        [arm.wrist, touch.ukeWrist, "Muñeca de uke", gold, 1],
+        [arm.elbow, touch.ukeElbow, "Codo de uke", mint, -1],
       ];
-      for (const [i, [pt, amount, caption, c]] of controls.entries()) {
+      let visible = false;
+      for (const [pt, held, caption, c, side] of controls) {
+        if (!held) continue;
         const a = project(pt);
-        if (amount < 0.1) continue;
-        const x = clamp(a[0] + (a[0] < 306 ? -39 : 39), 140, 480);
-        const y = clamp(a[1] + (i ? -31 : 31), 44, 210);
+        if (a[0] < 103 || a[0] > 510 || a[1] < 29 || a[1] > 222) continue;
+        visible = true;
+        const x = clamp(a[0] + side * 58, 152, 463);
+        const y = clamp(a[1] + side * 31, 44, 210);
         line(a[0], a[1], x, y, ink, 2);
         line(a[0], a[1], x, y, c);
         marker(p, a, c, 6);
         tag(x, y, caption, c);
       }
-      if (controls.every((row) => row[1] < 0.1))
-        tag(156, 44, "Sin contacto", ivory);
+      if (!visible)
+        tag(
+          164,
+          44,
+          controls.some((row) => row[1]) ? "Fuera de plano" : "Sin contacto",
+          ivory,
+        );
     } else if (guide === 3) {
       const from = Math.max(0, frame.frame - 45);
       let prev;
@@ -222,6 +226,13 @@ Maai.lab = (() => {
       box(11, 247, (490 * s.frame) / last, 1, gold);
       if (trial.pending && (trial.pass !== 2 || s.running)) {
         if (trial.pass === 2) {
+          if (s.frame >= entry.start && s.frame < entry.end) {
+            const frame = pose(s.frame, s.mirror);
+            const cam = camera(frame, s.yaw, s.pitch, s.zoom);
+            const a = cam.project(frame.t.arms[s.mirror ? 0 : 1].wrist);
+            if (a[0] > 115 && a[0] < 498 && a[1] > 44 && a[1] < 208)
+              marker(p, a, mint, 12);
+          }
           btn("one", 9, 255, 124, "1 · Ikkyo", "primary");
           btn("toggle", 140, 255, 89, s.running ? "Pausa" : "Seguir");
         } else {
@@ -255,7 +266,7 @@ Maai.lab = (() => {
             trial.index === 0
               ? "1 al contacto"
               : trial.state === "done"
-                ? "Ensayo completo"
+                ? "Entrada en F" + pad(trial.trigger)
                 : s.running
                   ? "Técnica en curso"
                   : "En pausa",

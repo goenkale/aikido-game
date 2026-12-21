@@ -134,7 +134,7 @@
     if (event.metaKey || event.ctrlKey || event.altKey) return;
     const code = event.code;
     if (app.screen === "lab" && code !== "KeyM" && code !== "KeyF") {
-      const id = labKeys[code];
+      const id = event.key === "?" ? "help" : labKeys[code];
       if (!id) return;
       event.preventDefault();
       const s = app.study;

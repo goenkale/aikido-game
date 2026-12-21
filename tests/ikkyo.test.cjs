@@ -162,3 +162,20 @@ test("Both partners keep the kneeling leg in place until the other foot has land
         assert(gap(a.knee, b.knee) > 22, "knees crossed at " + f);
   }
 });
+
+test("The contact guide distinguishes the two wrists and the elbow during handover and release", () => {
+  const { contacts, entry } = Maai.ikkyo;
+  for (const mirror of [true, false]) {
+    const at = (f) => contacts(pose(f, mirror));
+    const none = { toriWrist: false, ukeWrist: false, ukeElbow: false };
+    assert.deepEqual(at(0), none);
+    for (let i = entry.start; i < entry.end; i++)
+      assert.deepEqual(at(i), { ...none, toriWrist: true });
+    assert.deepEqual(at(49), { ...none, toriWrist: true, ukeWrist: true });
+    assert.deepEqual(at(55), { ...none, ukeWrist: true });
+    for (let i = 67; i <= 187; i++)
+      assert.deepEqual(at(i), { ...none, ukeWrist: true, ukeElbow: true });
+    assert.deepEqual(at(195), none);
+    assert.deepEqual(at(last), none);
+  }
+});

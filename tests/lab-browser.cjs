@@ -73,6 +73,10 @@ async function exercise(browser, touch) {
     await tap(400, 261);
   }
   await wait("Fotograma 0.");
+  await hit("?", 492, 13);
+  await wait("Un fotograma");
+  await hit("Escape", 415, 250);
+  await wait("Fotograma 0.");
   await tap(45, 86);
   await wait("Fotograma 37.");
   await capture("grip");
@@ -175,7 +179,7 @@ async function exercise(browser, touch) {
   await hit("1", 58, 268);
   await wait("Aún no había");
   await hit("Enter", 62, 268);
-  await wait("El agarre ya ha pasado");
+  await wait("Pasó el momento de entrar");
   await hit("Enter", 62, 268);
   // Read the same progress bar the player sees, near the middle of the grip.
   await page.waitForFunction(
@@ -187,6 +191,7 @@ async function exercise(browser, touch) {
   );
   await hit("1", 58, 268);
   await wait("Ikkyo ejecutado");
+  assert.match(await label(), /Entrada en F0(3[3-9]|4[0-2])\./);
   await capture("complete");
   await hit("Escape", 459, 268);
   assert.equal(await label(), ref);
@@ -196,6 +201,39 @@ async function exercise(browser, touch) {
     await page.evaluate(() => localStorage.getItem("maai.sea.1")),
     null,
   );
+  if (!touch) {
+    // Browsers can deny persistent storage to local files. Comments
+    // should remain reviewable and exportable for the current session.
+    await page.addInitScript(() => {
+      Object.defineProperty(window, "localStorage", {
+        get() {
+          throw new DOMException("Storage off", "SecurityError");
+        },
+      });
+    });
+    await page.goto(url + "#ikkyo");
+    await page.reload();
+    await wait("Fotograma 0.");
+    await key("n");
+    await page.locator("#save-note").click();
+    assert.match(await page.locator("#note-result").textContent(), /Escribe/);
+    await page.locator("#comment").fill("Nota temporal");
+    await page.locator("#save-note").click();
+    assert.match(
+      await page.locator("#note-result").textContent(),
+      /Solo en esta sesión/,
+    );
+    await key("Escape");
+    await page.locator("#notes").waitFor({ state: "hidden" });
+    await key("ArrowDown");
+    await wait("Fotograma 37.");
+    await key("n");
+    assert.equal(
+      await page.locator("#note-list p").textContent(),
+      "Nota temporal",
+    );
+    assert(await page.locator("#export-notes").isEnabled());
+  }
   assert.deepEqual(errors, []);
   console.log(
     touch ? "Touch" : "Keyboard",
