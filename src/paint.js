@@ -130,6 +130,80 @@ Maai.paint = (() => {
       text(p, head.toUpperCase(), 256, top + 19, ivory, "center", 1, 0, 2);
       if (sub) text(p, sub, 256, top + 43, gold, "center", 1);
     }
+    if (screen === "review") {
+      const replay = app.review,
+        f = replay.current;
+      const [tip, good] = Maai.replay.read(f);
+      const actorTime = replay.cursor / Maai.replay.RATE;
+      Maai.bay.draw(p, f.light, actorTime, f.done);
+      box(0, 0, 512, 288, "#1915323b");
+      grad(0, 0, 512, 50, ["#100d23ef", "#161221aa", "#100d2300"]);
+      text(p, "REPETICIÓN", 17, 15, ivory, "left", 1, 1);
+      text(p, "Cámara lenta", 111, 15, gold);
+      text(p, "Esc  Volver", 490, 15, soft, "right");
+      const w = width(tip) + 30,
+        c = good ? mint : gold;
+      box(256 - w / 2, 47, w, 27, "#171225ed");
+      box(256 - w / 2, 47, w, 1, c);
+      text(p, tip, 256, 57, c, "center");
+      // Mark the measured range on the boards, anchored to the body at that instant.
+      if (f.phase !== "turn") {
+        const x = f.isUke ? f.target : f.pool;
+        const r = f.isUke ? 13 : g.chapter.radius;
+        oval(x, 224, r, 6, "#ffcf756d");
+        line(x - r, 231, x + r, 231, gold, 2);
+        if (!f.isUke) {
+          const center = f.player + f.dir * Maai.tide.REACH;
+          const margin = g.chapter.margin;
+          line(center - margin, 230, center + margin, 230, mint, 2);
+          for (let a of [-1, 1])
+            line(center + a * margin, 226, center + a * margin, 232, mint);
+          diamond(p, f.uke, 236, f.near ? mint : red, 3);
+        }
+        diamond(
+          p,
+          f.player,
+          236,
+          (f.isUke ? f.stable : f.placed) ? gold : red,
+          3,
+        );
+      }
+      Maai.actors.draw(p, f, actorTime);
+      box(0, 247, 512, 41, "#131123f7");
+      tile("back", "back", 32, 268);
+      tile("left", "left", 80, 268);
+      tile("toggle", replay.running ? "pause" : "play", 110, 268);
+      tile("right", "right", 140, 268);
+      const x = 172,
+        y = 269,
+        len = 309;
+      text(
+        p,
+        f.isUke ? "CONTACTO" : f.phase === "turn" ? "GIRO" : "ENTRADA",
+        x,
+        253,
+        soft,
+        "left",
+        1,
+      );
+      for (let i = 0; i < replay.frames.length; i++) {
+        const frame = replay.frames[i];
+        const ok = Maai.replay.read(frame)[1];
+        const a = x + (len * i) / replay.frames.length;
+        box(
+          a,
+          y - 2,
+          Math.ceil(len / replay.frames.length) + 1,
+          ok ? 5 : 3,
+          ok ? mint : "#896468",
+        );
+        if (i > 0 && frame.phase !== replay.frames[i - 1].phase)
+          box(a, y - 6, 1, 13, ivory);
+      }
+      diamond(p, x + len * replay.progress, y, gold, 5);
+      hit("seek", x - 3, 252, len + 6, 32);
+      return buttons;
+    }
     const inGame =
       g &&
       (["play", "paused", "result"].includes(screen) ||
@@ -299,9 +373,15 @@ Maai.paint = (() => {
         ctx.globalAlpha = 1;
         return buttons;
       }
-      tile("left", "left", 61, 266, app.axis === -1, 16);
-      tile("right", "right", 101, 266, app.axis === 1, 16);
-      text(p, "Caminar", 128, 263, soft);
+      if (g.phase === "miss" && app.canReview) {
+        brush(p, 46, 252, 131, 28, hover === "watch");
+        keys(56, 259, "R", "Ver jugada");
+        hit("watch", 40, 247, 144, 41);
+      } else {
+        tile("left", "left", 61, 266, app.axis === -1, 16);
+        tile("right", "right", 101, 266, app.axis === 1, 16);
+        text(p, "Caminar", 128, 263, soft);
+      }
       const emphasis =
         g.phase === "miss" || g.phase === "turn" || (g.ready && g.brighter);
       const action =
@@ -310,9 +390,11 @@ Maai.paint = (() => {
           : g.phase === "turn"
             ? !app.holding
               ? "SEGUIR"
-              : g.aligned && g.brighter
-                ? "SOLTAR"
-                : "MANTÉN"
+              : !g.brighter
+                ? "GIRO"
+                : g.aligned && g.brighter
+                  ? "SOLTAR"
+                  : "MANTÉN"
             : "ENTRAR";
       brush(p, 292, 252, 174, 28, emphasis || hover === "action");
       keys(302, 259, "Espacio", "");
@@ -337,7 +419,7 @@ Maai.paint = (() => {
         "Pausa",
         g.chapter.name + "  ·  " + g.done + " / " + g.total + " faroles",
       );
-      items.forEach((_, i) => row(i, 155, 94 + i * 29, 202));
+      items.forEach((_, i) => row(i, 155, 87 + i * 27, 202));
     } else if (screen === "options") {
       panel("Ajustes", "Se aplican al momento", 21, 269);
       items.slice(0, -1).forEach(([id, label, value], i) => {

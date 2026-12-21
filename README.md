@@ -22,10 +22,13 @@ En la portada puedes elegir **El eco** desde el principio. Tú inicias el encuen
 | Caminar | ← y → o A y D | Mantén una flecha |
 | Entrar y terminar | Mantén y suelta Espacio | Mantén y suelta Entrar |
 | Pausa o volver | Esc, P para pausa | Pulsa el icono de pausa o Volver |
+| Revisar la última jugada | R tras un intento | Ver jugada tras un error o en Pausa |
 | Sonido | M | Pulsa el altavoz |
 | Pantalla completa si está disponible | F | Icono en la portada |
 
-Se guardan capítulos completados, mejores marcas y ajustes en el navegador cuando permite almacenamiento local. El sonido empieza al interactuar. El ejercicio es ficticio y no sustituye la práctica supervisada.
+En la repetición, Espacio pausa o reanuda y las flechas recorren los fotogramas. También puedes arrastrar el rombo de la barra. El verde marca momentos en los que podías actuar o conservar la conexión. Esc te devuelve a la partida.
+
+Se guardan capítulos completados, mejores marcas y ajustes en el navegador cuando permite almacenamiento local. La última jugada solo se conserva en memoria. El sonido empieza al interactuar. El ejercicio es ficticio y no sustituye la práctica supervisada.
 
 ## Desarrollo
 

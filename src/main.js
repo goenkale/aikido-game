@@ -33,6 +33,8 @@
         : app.items[app.selected]?.[1];
     if (app.screen === "book")
       label = Maai.game.pages[app.page].body.join(" ") + " " + label;
+    if (app.screen === "review")
+      label = "Repetición. " + Maai.replay.read(app.review.current)[0];
     if (label !== announce) {
       status.textContent = label;
       announce = label;
@@ -77,6 +79,7 @@
         "NumpadEnter",
         "Escape",
         "KeyF",
+        "KeyR",
       ].includes(code)
     )
       return;
@@ -86,6 +89,14 @@
     if (code === "KeyM") return activate("sound");
     if (code === "KeyF") return full();
     if (code === "Escape") return activate("back");
+    if (code === "KeyR") return activate("watch");
+    if (app.screen === "review") {
+      if (map[code] === "left" || map[code] === "right")
+        return activate(map[code]);
+      if (["Space", "Enter", "NumpadEnter", "KeyP"].includes(code))
+        return activate("toggle");
+      return;
+    }
     if (code === "KeyP" && ["play", "paused"].includes(app.screen))
       return activate(app.screen === "play" ? "pause" : "resume");
     if (app.screen === "play") {
@@ -111,7 +122,15 @@
       (b) => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h,
     )?.id;
   }
+  let scrubbing = null;
+  function scrub(event) {
+    const rect = canvas.getBoundingClientRect();
+    const x = ((event.clientX - rect.left) * 512) / rect.width;
+    app.review.seek((x - 172) / 309);
+  }
   canvas.addEventListener("pointermove", (event) => {
+    if (scrubbing === event.pointerId && app.screen === "review")
+      return scrub(event);
     if (event.pointerType === "touch") return;
     const id = region(event);
     canvas.style.cursor = id ? "pointer" : "default";
@@ -132,6 +151,11 @@
     canvas.focus({ preventScroll: true });
     const id = region(event);
     if (!id) return;
+    if (id === "seek") {
+      canvas.setPointerCapture(event.pointerId);
+      scrubbing = event.pointerId;
+      return scrub(event);
+    }
     if (app.screen === "play" && ["left", "right", "action"].includes(id)) {
       canvas.setPointerCapture(event.pointerId);
       sounds.start(app.data.sound);
@@ -146,6 +170,7 @@
     app.up("p" + event.pointerId),
   );
   function cancel(event) {
+    if (scrubbing === event.pointerId) scrubbing = null;
     if (app.controls.has("p" + event.pointerId)) app.pause();
   }
   canvas.addEventListener("pointercancel", cancel);

@@ -122,6 +122,7 @@ Maai.game = (() => {
       this.clock = 0;
       this.wind = 0;
       this.level = null;
+      this.recording = new Maai.replay.Recorder();
       this.page = 0;
       this.controls = new Map();
       this.hover = "";
@@ -170,6 +171,7 @@ Maai.game = (() => {
         case "paused":
           return [
             ["resume", "Seguir", "play"],
+            ...(this.canReview ? [["watch", "Ver jugada", "play"]] : []),
             [
               "retry",
               this.level.isUke ? "Reiniciar práctica" : "Reiniciar capítulo",
@@ -210,6 +212,11 @@ Maai.game = (() => {
             ["retry", "Repetir"],
             ["chapters", "Capítulos", "gate"],
           ];
+        case "review":
+          return [
+            ["toggle", "Pausa o reproducción"],
+            ["back", "Volver"],
+          ];
         default:
           return [];
       }
@@ -229,13 +236,22 @@ Maai.game = (() => {
       )
         return;
       this.level = new Tide(index, this.data);
+      this.newRecording();
       this.go("play");
       this.sound("bell");
     }
     echo(side = this.data.mirror ? -1 : 1) {
       this.level = new Maai.echo.Echo(this.data, side);
+      this.newRecording();
       this.go("play");
       this.sound("bell");
+    }
+    newRecording() {
+      this.recording = new Maai.replay.Recorder();
+      this.recording.record(this.level, 0);
+    }
+    get canReview() {
+      return !!this.recording.last;
     }
     choose(step) {
       const rows = this.items;
@@ -256,13 +272,18 @@ Maai.game = (() => {
       if (this.screen !== "play" || this.controls.has(key)) return;
       const held = this.holding;
       this.controls.set(key, id);
-      if (id === "action" && !held) this.level.press();
+      if (id === "action" && !held) {
+        this.level.press();
+        this.recording.record(this.level, 0);
+      }
     }
     up(key) {
       const action = this.controls.get(key) === "action";
       this.controls.delete(key);
-      if (this.screen === "play" && action && !this.holding)
+      if (this.screen === "play" && action && !this.holding) {
         this.level.release();
+        this.recording.record(this.level, 0);
+      }
     }
     pause() {
       if (this.screen === "play") {
@@ -275,6 +296,31 @@ Maai.game = (() => {
         g = this.level;
       if (!id) return;
       if (id === "pause") return this.pause();
+      if (
+        id === "watch" &&
+        this.canReview &&
+        ["play", "paused", "result"].includes(this.screen)
+      ) {
+        this.review = new Maai.replay.Replay(this.recording.last);
+        this.origin = [this.screen, this.selected];
+        this.go("review");
+        this.sound("select");
+        return;
+      }
+      if (this.screen === "review") {
+        if (id === "back" || id === "watch") {
+          this.go(...this.origin);
+          this.review = null;
+        } else if (id === "toggle") this.review.toggle();
+        else if (id === "left" || id === "right")
+          this.review.step(id === "left" ? -1 : 1);
+        else if (id === "sound") {
+          d.sound = !d.sound;
+          this.save();
+          this.play(d.sound ? "unmute" : "mute");
+        }
+        return;
+      }
       if (id === "back") {
         if (this.screen === "play") return this.pause();
         if (this.screen === "paused") return this.activate("resume");
@@ -317,6 +363,10 @@ Maai.game = (() => {
     }
     tick(dt) {
       this.clock += dt;
+      if (this.screen === "review") {
+        this.review.tick(dt);
+        return;
+      }
       if (
         this.screen !== "paused" &&
         !(
@@ -333,6 +383,7 @@ Maai.game = (() => {
       while (dt > 1e-9) {
         const step = Math.min(1 / 120, dt);
         g.tick(step, this.axis);
+        this.recording.record(g, step);
         dt -= step;
       }
       if (g.brighter) {

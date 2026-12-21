@@ -1,0 +1,126 @@
+"use strict";
+Maai.replay = (() => {
+  const { clamp, REACH, OPEN, CLOSE } = Maai.tide;
+  const RATE = 24,
+    MAX = RATE * 5;
+  const fields = [
+    "player",
+    "uke",
+    "partner",
+    "dir",
+    "gap",
+    "distance",
+    "travel",
+    "age",
+    "walking",
+    "turn",
+    "isUke",
+    "pace",
+    "speed",
+    "pool",
+    "stable",
+    "target",
+    "offset",
+    "light",
+    "assisted",
+    "ready",
+    "waitForFeet",
+    "placed",
+    "near",
+    "aligned",
+    "entry",
+    "done",
+    "error",
+  ];
+  function sample(g) {
+    const f = { phase: g.phase };
+    for (const k of fields) f[k] = g[k];
+    if (g.phase === "miss" || g.phase === "lit") {
+      f.phase = g.isUke
+        ? "follow"
+        : g.turn > 0 || ["short", "long"].includes(g.error)
+          ? "turn"
+          : "approach";
+      f.walking = false;
+    }
+    return f;
+  }
+  // Only retain the last five seconds leading up to a resolution.
+  class Recorder {
+    constructor() {
+      this.frames = [];
+      this.last = null;
+      this.elapsed = 0;
+    }
+    record(g, dt) {
+      if (g.phase === "return" || g.phase === "finish") return;
+      const end = g.phase === "miss" || g.phase === "lit";
+      if (end && this.frames.length === 0) return;
+      this.elapsed += dt;
+      if (!end && this.frames.length && this.elapsed < 1 / RATE) return;
+      this.elapsed %= 1 / RATE;
+      this.frames.push(sample(g));
+      if (this.frames.length > MAX) this.frames.shift();
+      if (end) {
+        this.last = this.frames;
+        this.frames = [];
+        this.elapsed = 0;
+      }
+    }
+  }
+  class Replay {
+    constructor(frames) {
+      this.frames = frames;
+      this.cursor = 0;
+      this.running = true;
+    }
+    get current() {
+      return this.frames[Math.round(this.cursor)];
+    }
+    get progress() {
+      return this.cursor / (this.frames.length - 1);
+    }
+    seek(value) {
+      this.running = false;
+      this.cursor = clamp(value, 0, 1) * (this.frames.length - 1);
+    }
+    step(by) {
+      this.running = false;
+      this.cursor = clamp(
+        Math.round(this.cursor) + by,
+        0,
+        this.frames.length - 1,
+      );
+    }
+    toggle() {
+      if (this.progress === 1) this.cursor = 0;
+      this.running = !this.running;
+    }
+    tick(dt) {
+      if (!this.running) return;
+      this.cursor += dt * RATE * 0.5;
+      if (this.progress >= 1) this.seek(1);
+    }
+  }
+  function read(f) {
+    if (f.isUke) {
+      if (f.phase === "invite")
+        return ["Acércate para iniciar el contacto.", false];
+      if (f.stable) return ["Las manos mantienen la conexión.", true];
+      return f.offset > 0
+        ? ["Se abre la distancia. Acércate.", false]
+        : ["Queda poco espacio. Cede terreno.", false];
+    }
+    if (f.phase === "approach") {
+      if (!f.placed) return ["Tus pies están fuera del aro.", false];
+      if (f.gap > REACH && !f.near)
+        return ["Todavía hay demasiada distancia.", false];
+      if (!f.near) return ["Ya no queda espacio para entrar.", false];
+      return ["Aquí tienes espacio para entrar.", true];
+    }
+    if (f.turn < OPEN) return ["El giro aún está en marcha.", false];
+    if (f.turn > CLOSE) return ["El momento de soltar ya pasó.", false];
+    return ["Ya miráis al mismo lado. Puedes soltar.", true];
+  }
+  return { Recorder, Replay, read, RATE };
+})();

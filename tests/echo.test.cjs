@@ -2,6 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 require("../src/tide.js");
 require("../src/echo.js");
+require("../src/replay.js");
 require("../src/game.js");
 const { Game } = Maai.game;
 const { Echo } = Maai.echo;
