@@ -36,3 +36,13 @@ La altura de la luz es una convención de la interfaz. No existe aquí una simul
 ### Preguntas para una sesión con practicantes
 
 ¿Se distingue la iniciativa de limitarse a esperar una señal? ¿El giro parece conectado a la pareja o independiente de ella? ¿Se comprende que la luz marca un objetivo ficticio? Probar con ambos lados y con velocidades nuevas antes de afirmar transferencia. Pendiente de contraste presencial.
+
+## La estela · Elegir una trayectoria
+
+El ejercicio cambia la cámara para hacer visible algo que el muelle dejaba implícito. Se ve por dónde avanza uke y cuánto espacio queda a su lado. El jugador puede acercarse en diagonal, avanzar y ajustar su posición, o tomar un rodeo. Un paso puramente lateral puede evitar el choque y perder el encuentro.
+
+- [Jeju Oseung Dojo, Tai Sabaki](https://www.aikido.or.kr/en/aikido-primer/02/6/). Distingue la iniciativa de entrar, el pivote y la salida de la línea. En el estanque se evalúan por separado el avance y el espacio lateral.
+- [Fédération Nationale d’Aïkido Luxembourg, Sabaki](https://www.fnal.lu/en/bewegungen/). Describe una combinación de entrada y redirección. En la escena se puede ver el cambio de frente desde arriba y elegir luego cómo continuar juntos.
+- [Ellis Amdur, Irimi](https://aikidojournal.com/2016/05/06/irimi-by-ellis-amdur/). Su crítica a reducir irimi a esquivar obliga a matizar la representación. Tomar un costado es una consigna para esta situación concreta. Hay interpretaciones de la entrada que no requieren salir de la línea.
+
+**Convenciones del juego.** La línea azul, los dos costados válidos, el pie de pivote, la distancia fija entre los centros tras el giro y las curvas concéntricas son decisiones de diseño. Uke ajusta el recorrido a la longitud de los pasos del jugador. La pausa, la marcha atrás y las flores permiten comparar trayectorias. No hay fuerzas, agarres ni simulación del equilibrio corporal. Queda por contrastar la lectura de la postura en el tatami con un docente.

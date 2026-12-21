@@ -35,3 +35,11 @@ No se han incorporado recursos de estas obras. El nombre es provisional.
 ## Criterio de éxito
 
 Una persona puede completar el primer encuentro sin leer el cuaderno. En el siguiente, al variar la marcha de la pareja, debe poder explicar por qué ha cambiado su entrada. Medir esto exige observar a jugadores. Superar pruebas de código acredita las reglas, no el aprendizaje.
+
+### La estela · Un mismo encuentro visto desde arriba
+
+En el muelle se puede aprender a soltar a tiempo y seguir sin saber por dónde ha pasado la otra persona. En La estela se puede detener la acción antes de entrar, cambiar el ángulo y observar cómo cambia el encuentro. Se consideró dibujar una curva correcta sobre el suelo. Se descartó porque premiaría copiarla. Aquí se puede llegar por ambos lados y la curva posterior depende del lugar donde se encontraron los cuerpos.
+
+Se toma de [SUPERHOT](https://store.steampowered.com/app/322500/SUPERHOT/) la idea de vincular el avance de la escena al movimiento. El motivo en MAAI es poder comparar distancias sin presión. Cuando se deja de caminar se puede observar, incluso en mitad de la curva. El pivote dura un instante y se reproduce solo. Después cambia el punto que se controla. La luz entre las manos debe recorrer las flores en orden y los dos cuerpos siguen arcos de distinto radio. Retroceder unos pasos permite experimentar con otra entrada sin perder los faroles anteriores.
+
+Prueba pedagógica pendiente. En el tercer recorrido, entrar por cada costado y comparar la curva entre las dos flores. Preguntar qué lado elegirían antes de repetirlo con la orientación invertida. Una grulla por sí sola no acredita que se haya entendido la diferencia.
