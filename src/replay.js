@@ -59,6 +59,19 @@ Maai.replay = (() => {
       this.elapsed += dt;
       if (!end && this.frames.length && this.elapsed < 1 / RATE) return;
       this.elapsed %= 1 / RATE;
+      // Retain the movement leading into a guided stop, however long one waits.
+      const last = this.frames.at(-1);
+      if (
+        !end &&
+        last?.phase === g.phase &&
+        g.assisted &&
+        ((g.phase === "turn" && g.turn === 1 && last.turn === 1) ||
+          (g.phase === "approach" &&
+            last.uke === g.uke &&
+            last.player === g.player &&
+            (g.waitForFeet || g.ready)))
+      )
+        return;
       this.frames.push(sample(g));
       if (this.frames.length > MAX) this.frames.shift();
       if (end) {

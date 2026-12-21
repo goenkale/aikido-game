@@ -15,7 +15,8 @@ test("Replay is bounded, shows the actual outcome and never advances the active 
   const original = JSON.stringify(game.level);
   game.activate("watch");
   assert.equal(game.screen, "review");
-  assert.equal(game.review.frames.length, 120);
+  assert(game.review.frames.length <= 120);
+  assert(game.review.frames[0].gap > 150);
   game.tick(50);
   assert.equal(game.review.progress, 1);
   assert.equal(game.review.current.error, "short");

@@ -1,0 +1,4002 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <!-- Generado con node scripts/pack.cjs. Edita index.html y src. -->
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#100e20" />
+    <meta
+      name="description"
+      content="Un juego de Aikido en pixel art. Aprende a leer la distancia de tu pareja para encender los faroles de la bahía."
+    />
+    <title>MAAI · Entre mareas — Aikido</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #100e20;
+        color: #ffefc8;
+        font:
+          16px system-ui,
+          sans-serif;
+      }
+      main {
+        height: 100vh;
+        height: 100dvh;
+        display: grid;
+        place-items: center;
+        overflow: hidden;
+        background: #100e20;
+      }
+      canvas {
+        display: block;
+        width: min(100vw, 177.77778vh);
+        width: min(100vw, 177.77778dvh);
+        height: auto;
+        aspect-ratio: 16/9;
+        image-rendering: pixelated;
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+        -webkit-touch-callout: none;
+        outline: none;
+      }
+      .sr {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+      }
+      aside {
+        display: none;
+      }
+      @media (orientation: portrait) and (max-width: 760px) {
+        aside {
+          display: block;
+          position: absolute;
+          top: calc(50% + 33vw);
+          max-width: 90%;
+          text-align: center;
+          font-size: 14px;
+          color: #e4cfae;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <canvas
+        id="bay"
+        width="512"
+        height="288"
+        tabindex="0"
+        role="application"
+        aria-label="MAAI, Entre mareas. Juego de Aikido"
+        aria-describedby="help"
+      >
+        Activa JavaScript y abre el archivo en un navegador con soporte de
+        Canvas.
+      </canvas>
+      <p id="help" class="sr">
+        Elige con las flechas y confirma con Intro. Camina con izquierda y
+        derecha. Mantén Espacio para entrar y suelta cuando ambos miréis al
+        mismo lado. Escape abre la pausa y M alterna el sonido.
+      </p>
+      <div class="sr" id="status" role="status" aria-live="polite"></div>
+      <aside>Gira el dispositivo para ver el muelle a mayor tamaño.</aside>
+      <noscript>Activa JavaScript para jugar.</noscript>
+    </main>
+    <script>
+// src/pixel.js
+"use strict";
+globalThis.Maai ??= {};
+Maai.pixel = (() => {
+  const { round, abs, min, max, sqrt, floor } = Math;
+  const W = 512,
+    H = 288;
+  function random(seed) {
+    return (a = 1, b = 0) => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return b + ((a - b) * seed) / 4294967296;
+    };
+  }
+  function mix(a, b, t) {
+    let hex = "#";
+    for (let k = 1; k < 7; k += 2) {
+      let u = parseInt(a.slice(k, k + 2), 16),
+        v = parseInt(b.slice(k, k + 2), 16);
+      hex += min(255, max(0, round(u + (v - u) * t)))
+        .toString(16)
+        .padStart(2, "0");
+    }
+    return hex;
+  }
+  function pens(ctx) {
+    ctx.imageSmoothingEnabled = false;
+    const box = (x, y, w, h, c) => {
+      ctx.fillStyle = c;
+      ctx.fillRect(round(x), round(y), round(w), round(h));
+    };
+    function line(x, y, x1, y1, c, weight = 1) {
+      let length = Math.ceil(max(abs(x1 - x), abs(y1 - y), 1));
+      for (let i = 0; i <= length; i++)
+        box(
+          x + ((x1 - x) * i) / length,
+          y + ((y1 - y) * i) / length,
+          weight,
+          weight,
+          c,
+        );
+    }
+    function oval(x, y, rx, ry, c) {
+      rx = abs(rx);
+      ry = max(1, round(abs(ry)));
+      for (let i = -ry; i <= ry; i++) {
+        const w = round(rx * sqrt(1 - (i * i) / (ry * ry)));
+        box(x - w, y + i, 2 * w + 1, 1, c);
+      }
+    }
+    // Integer scanlines keep silhouettes crisp even on animated, angled limbs.
+    function poly(color, ...points) {
+      let lo = Infinity,
+        hi = -Infinity;
+      for (let i = 1; i < points.length; i += 2) {
+        lo = min(lo, points[i]);
+        hi = max(hi, points[i]);
+      }
+      for (let y = round(lo); y <= round(hi); y++) {
+        let cuts = [];
+        for (
+          let i = 0, j = points.length - 2;
+          i < points.length;
+          j = i, i += 2
+        ) {
+          const ax = points[i],
+            ay = points[i + 1],
+            bx = points[j],
+            by = points[j + 1];
+          if ((ay <= y && by > y) || (by <= y && ay > y))
+            cuts.push(round(ax + ((y - ay) * (bx - ax)) / (by - ay)));
+        }
+        cuts.sort((a, b) => a - b);
+        for (let i = 1; i < cuts.length; i += 2)
+          box(cuts[i - 1], y, cuts[i] - cuts[i - 1] + 1, 1, color);
+      }
+    }
+    function glow(x, y, r, c, a = 1) {
+      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, c);
+      g.addColorStop(1, c + "00");
+      const old = ctx.globalAlpha;
+      ctx.globalAlpha *= a;
+      box(x - r, y - r, r * 2, r * 2, g);
+      ctx.globalAlpha = old;
+    }
+    function grad(x, y, w, h, colors, horizontal = false) {
+      const g = ctx.createLinearGradient(
+        x,
+        y,
+        x + (horizontal ? w : 0),
+        y + (horizontal ? 0 : h),
+      );
+      colors.forEach((v, i) => g.addColorStop(i / (colors.length - 1), v));
+      box(x, y, w, h, g);
+    }
+    function sparkle(x, y, c, size = 2) {
+      box(x - size, y, size * 2 + 1, 1, c);
+      box(x, y - size, 1, size * 2 + 1, c);
+    }
+    return { box, line, oval, poly, glow, grad, sparkle, ctx };
+  }
+  function surface(w = W, h = H) {
+    const buffer = document.createElement("canvas");
+    buffer.width = w;
+    buffer.height = h;
+    return buffer;
+  }
+  return { W, H, mix, pens, random, surface };
+})();
+</script>
+    <script>
+// src/tide.js
+"use strict";
+// World units are pixels on the 512 × 288 stage, time is in seconds.
+globalThis.Maai ??= {};
+Maai.tide = (() => {
+  const HOME = 130,
+    WIDTH = 512,
+    WALK = 112;
+  const REACH = 92,
+    OPEN = 0.83,
+    CLOSE = 1.16;
+  const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+  const ease = (t) => t * t * (3 - 2 * t);
+  const chapters = [
+    {
+      name: "La orilla",
+      theme: "Ma-ai",
+      light: 0,
+      radius: 24,
+      margin: 23,
+      // Distance of the pool of light from the starting side, pace, change.
+      steps: [
+        [130, 50],
+        [211, 48],
+        [171, 59],
+        [230, 67],
+      ],
+    },
+    {
+      name: "El viento",
+      theme: "Irimi",
+      light: 1,
+      radius: 21,
+      margin: 20,
+      steps: [
+        [193, 76],
+        [158, 52, "rush"],
+        [221, 68, "wait"],
+        [173, 78, "rush"],
+        [212, 84],
+      ],
+    },
+    {
+      name: "Mar de luna",
+      theme: "Tenkan",
+      light: 2,
+      radius: 19,
+      margin: 18,
+      steps: [
+        [218, 80, "wait"],
+        [177, 90],
+        [235, 61, "rush"],
+        [154, 78, "wait"],
+        [197, 85, "rush"],
+        [228, 94],
+      ],
+    },
+  ];
+  const messages = {
+    away: ["Fuera de la luz", "Coloca los pies en el reflejo antes de entrar."],
+    early: [
+      "Demasiado lejos",
+      "Las manos no se encuentran. Deja que se acerque.",
+    ],
+    late: ["Sin espacio", "Entra antes de que tu pareja llegue a tus pies."],
+    short: ["Giro incompleto", "Mantén hasta que ambos miréis al mismo lado."],
+    long: [
+      "El giro se pasó",
+      "Suelta en cuanto avancéis en la misma dirección.",
+    ],
+  };
+  class Tide {
+    constructor(index = 0, options = {}) {
+      this.index = index;
+      this.chapter = chapters[index];
+      this.guide = options.guide !== false;
+      this.slow = options.slow === true;
+      this.done = 0;
+      this.errors = 0;
+      this.chain = 0;
+      this.longest = 0;
+      this.cranes = 0;
+      this.time = 0;
+      this.events = [];
+      this.begin();
+    }
+    get gap() {
+      return (this.uke - this.player) * this.dir;
+    }
+    get placed() {
+      return Math.abs(this.player - this.pool) <= this.chapter.radius;
+    }
+    get near() {
+      return Math.abs(this.gap - REACH) <= this.chapter.margin;
+    }
+    get ready() {
+      return this.near && this.placed;
+    }
+    get aligned() {
+      return this.turn >= OPEN && this.turn <= CLOSE;
+    }
+    get assisted() {
+      return (
+        this.guide && ((this.index === 0 && this.done < 2) || this.retries >= 2)
+      );
+    }
+    get brighter() {
+      return this.guide && (this.index < 2 || this.assisted);
+    }
+    get light() {
+      return this.chapter.light;
+    }
+    get total() {
+      return this.chapter.steps.length;
+    }
+    get finished() {
+      return this.phase === "finish";
+    }
+    setPhase(p) {
+      this.phase = p;
+      this.age = 0;
+      this.events.push(p);
+    }
+    begin(retry = false) {
+      this.setPhase("approach");
+      this.retries = retry ? this.retries + 1 : 0;
+      this.dir = this.done % 2 === 0 ? 1 : -1;
+      const [x, pace, style] = this.chapter.steps[this.done];
+      this.pace = pace;
+      this.style = style;
+      this.player = this.dir === 1 ? HOME : WIDTH - HOME;
+      this.pool = this.dir === 1 ? x : WIDTH - x;
+      this.uke = WIDTH - this.player;
+      this.turn = 0;
+      this.distance = 0;
+      this.travel = 0;
+      this.walking = false;
+      this.perfect = false;
+      this.error = null;
+
+      this.waitForFeet = this.assisted && !this.placed;
+      this.entry = 0;
+      this.entryUke = 0;
+      this.hold = 0;
+    }
+    get speed() {
+      if (this.waitForFeet) return 0;
+      const d = (this.uke - this.pool) * this.dir;
+      if (this.style === "wait" && d <= 151 && this.hold < 0.7) return 0;
+      if (this.style === "rush" && d <= 148) return this.pace * 1.52;
+      return this.pace;
+    }
+    miss(code) {
+      this.error = code;
+      this.errors++;
+      this.chain = 0;
+      this.setPhase("miss");
+    }
+    press() {
+      if (this.phase === "miss") {
+        this.begin(true);
+        return;
+      }
+      if (this.phase !== "approach") return;
+      if (!this.placed) return this.miss("away");
+      if (!this.near) return this.miss(this.gap > REACH ? "early" : "late");
+      this.entry = this.player;
+      this.entryUke = this.uke;
+      this.precise =
+        Math.abs(this.entry - this.pool) < 11 &&
+        Math.abs(this.gap - REACH) < 11;
+      // Faster approaches shorten the turn. No independent timing dial.
+      this.duration = clamp(1.75 - this.speed * 0.0075, 0.84, 1.42);
+      this.walking = false;
+      this.setPhase("turn");
+    }
+    release() {
+      if (this.phase !== "turn") return;
+      if (!this.aligned) return this.miss(this.turn < OPEN ? "short" : "long");
+      this.perfect = this.precise && Math.abs(this.turn - 1) < 0.091;
+      this.cranes += Number(this.perfect);
+      this.done++;
+      this.chain++;
+      this.longest = Math.max(this.chain, this.longest);
+      this.setPhase("lit");
+    }
+    pose(t) {
+      this.turn = t;
+      const u = clamp(t, 0, 1);
+      const side = this.dir;
+      this.player =
+        this.entry +
+        side * (Math.sin(u * Math.PI) * 8 + ease(Math.min(u * 1.65, 1)) * 38);
+      this.uke = this.entryUke + (this.entry - 32 * side - this.entryUke) * u;
+    }
+    // Called with small steps, also when the display has a low refresh rate.
+    tick(delta, axis = 0) {
+      const dt = delta * (this.slow ? 0.68 : 1);
+      this.age += dt;
+      this.time += dt;
+      switch (this.phase) {
+        case "approach": {
+          if (this.assisted && this.ready && this.gap <= REACH) {
+            this.walking = false;
+            return;
+          }
+          const prev = this.player;
+          this.player = clamp(this.player + axis * WALK * dt, 55, WIDTH - 55);
+          this.distance += (this.player - prev) * this.dir;
+          this.walking = prev !== this.player;
+          if (this.waitForFeet) {
+            if (this.placed) this.waitForFeet = false;
+            return;
+          }
+          if (this.age < 0.55) return;
+          const v = this.speed;
+          if (!v) this.hold += dt;
+          this.uke -= this.dir * v * dt;
+          this.travel += v * dt;
+          if (this.gap < REACH - this.chapter.margin)
+            this.miss(this.placed ? "late" : "away");
+          break;
+        }
+        case "turn": {
+          const t = this.turn + dt / this.duration;
+          this.pose(this.assisted ? Math.min(t, 1) : t);
+          if (this.turn > CLOSE) this.miss("long");
+          break;
+        }
+        case "miss":
+          if (this.age > 2.65) this.begin(true);
+          break;
+        case "lit": {
+          this.pose(Math.min(1, this.turn + dt * 1.5));
+          if (this.age >= 1.12) {
+            if (this.done === this.total) this.setPhase("finish");
+            else this.setPhase("return");
+          }
+          break;
+        }
+        case "return": {
+          const u = ease(Math.min(1, this.age / 0.85));
+          const end = this.dir === 1 ? WIDTH - HOME : HOME;
+          this.player =
+            this.entry + this.dir * 38 + (end - this.entry - this.dir * 38) * u;
+          this.uke =
+            this.entry -
+            this.dir * 32 +
+            (WIDTH - end - this.entry + this.dir * 32) * u;
+          this.distance = this.player;
+          this.travel = this.uke;
+          if (this.age >= 0.85) this.begin();
+          break;
+        }
+      }
+    }
+  }
+  return { Tide, chapters, messages, REACH, OPEN, CLOSE, clamp, ease };
+})();
+</script>
+    <script>
+// src/echo.js
+"use strict";
+// Uke practice. Distances below refer to the stage, not to real training.
+Maai.echo = (() => {
+  const { ease, clamp } = Maai.tide;
+  const SPACE = 64;
+  // Each leg specifies the next position of tori, movement time and rest time.
+  const paths = [
+    [[390, 2.4, 0.74]],
+    [[248, 3.0, 0.38]],
+    [
+      [342, 2.05, 0.42],
+      [278, 1.6, 0.57],
+    ],
+    [
+      [187, 1.8, 0.34],
+      [335, 2.8, 0.28],
+    ],
+    [
+      [236, 1.9, 0.26],
+      [293, 1.23, 0.46],
+      [169, 2.34, 0.16],
+    ],
+  ];
+  const errors = {
+    distant: [
+      "Se rompió el contacto",
+      "Avanza con tu pareja cuando se retire.",
+    ],
+    crowded: ["Falta espacio", "Retrocede cuando tu pareja avance."],
+  };
+  class Echo {
+    constructor(options = {}, side = 1) {
+      this.isUke = true;
+      this.chapter = { name: "El eco" };
+      this.dir = side;
+      this.light = 3;
+      this.guide = options.guide !== false;
+      this.slow = !!options.slow;
+      this.done = 0;
+      this.chain = 0;
+      this.longest = 0;
+      this.cranes = 0;
+      this.errors = 0;
+      this.retries = 0;
+      this.events = [];
+      this.restart();
+    }
+    get total() {
+      return paths.length;
+    }
+    get finished() {
+      return this.phase === "finish";
+    }
+    get gap() {
+      return this.dir * (this.partner - this.player);
+    }
+    get offset() {
+      return this.gap - SPACE;
+    }
+    get stable() {
+      return Math.abs(this.offset) <= 13;
+    }
+    get target() {
+      return this.partner - SPACE * this.dir;
+    }
+    get assist() {
+      return this.guide && (this.done < 2 || this.retries >= 2);
+    }
+    screen(x) {
+      return this.dir > 0 ? x : 512 - x;
+    }
+    change(phase) {
+      this.age = 0;
+      this.phase = phase;
+      this.events.push(phase);
+    }
+    restart() {
+      const start = this.done === 0 ? 292 : paths[this.done - 1].at(-1)[0];
+      this.partner = this.screen(start);
+      this.player = this.screen(start - SPACE - (this.done === 0 ? 91 : 0));
+      this.startLeg = this.partner;
+      this.leg = 0;
+      this.elapsed = 0;
+      this.tension = 0;
+      this.deviation = 0;
+      this.rest = 0;
+      this.travel = 0;
+      this.distance = 0;
+      this.walking = false;
+      this.pace = 0;
+      this.error = null;
+      this.perfect = false;
+      this.change(this.done ? "follow" : "invite");
+    }
+    press() {
+      if (this.phase === "miss") this.restart();
+    }
+    release() {}
+    miss() {
+      this.error = this.offset > 0 ? "distant" : "crowded";
+      this.chain = 0;
+      this.errors++;
+      this.retries++;
+      this.change("miss");
+    }
+    lightUp() {
+      this.perfect = this.deviation / this.age <= 8;
+      this.entry = (this.player + this.partner) * 0.5;
+      this.done++;
+      this.chain++;
+      this.longest = Math.max(this.longest, this.chain);
+      this.cranes += Number(this.perfect);
+      this.retries = 0;
+      this.walking = false;
+      this.pace = 0;
+      this.change("lit");
+    }
+    tick(delta, axis = 0) {
+      const dt =
+        delta *
+        (this.slow ? 0.68 : 1) *
+        (this.assist && this.retries >= 2 ? 0.8 : 1);
+      this.age += dt;
+      if (this.phase === "finish") return;
+      if (this.phase === "miss") {
+        if (this.age > 2.65) this.restart();
+        return;
+      }
+      if (this.phase === "lit") {
+        if (this.age > 1.18) {
+          if (this.done === this.total) this.change("finish");
+          else this.restart();
+        }
+        return;
+      }
+      const x = this.player,
+        previousOffset = Math.abs(this.offset);
+      this.player = clamp(x + axis * 94 * dt, 46, 466);
+      this.walking = this.player !== x;
+      this.distance += (this.player - x) * this.dir;
+      if (this.phase === "invite") {
+        if (this.stable) this.change("follow");
+        return;
+      }
+      const leg = paths[this.done][this.leg];
+      const before = this.partner;
+      if (leg) {
+        const [to, duration, pause] = leg;
+        this.elapsed += dt;
+        const u = clamp((this.elapsed - pause) / duration, 0, 1);
+        this.partner =
+          this.startLeg + (this.screen(to) - this.startLeg) * ease(u);
+        if (u === 1) {
+          this.leg++;
+          this.elapsed = 0;
+          this.startLeg = this.partner;
+        }
+      }
+      this.pace = (this.partner - before) / dt;
+      this.travel += (this.partner - before) * -this.dir;
+      // A short loss of contact can be repaired while still moving.
+      const dist = Math.abs(this.offset);
+      this.deviation += dist * dt;
+      // Give a player who has already corrected course time to close the gap.
+      const strain = dist <= 22 ? -2.2 : dist < previousOffset ? 0.25 : 1;
+      this.tension = clamp(this.tension + dt * strain, 0, 1);
+      if (this.tension > 0.42 || this.gap < 29 || this.gap > 116) {
+        this.miss();
+        return;
+      }
+      if (!leg) {
+        this.rest = this.stable ? this.rest + dt : 0;
+        if (this.rest > 0.38) this.lightUp();
+      }
+    }
+  }
+  return { Echo, errors, paths };
+})();
+</script>
+    <script>
+// src/replay.js
+"use strict";
+Maai.replay = (() => {
+  const { clamp, REACH, OPEN, CLOSE } = Maai.tide;
+  const RATE = 24,
+    MAX = RATE * 5;
+  const fields = [
+    "player",
+    "uke",
+    "partner",
+    "dir",
+    "gap",
+    "distance",
+    "travel",
+    "age",
+    "walking",
+    "turn",
+    "isUke",
+    "pace",
+    "speed",
+    "pool",
+    "stable",
+    "target",
+    "offset",
+    "light",
+    "assisted",
+    "ready",
+    "waitForFeet",
+    "placed",
+    "near",
+    "aligned",
+    "entry",
+    "done",
+    "error",
+  ];
+  function sample(g) {
+    const f = { phase: g.phase };
+    for (const k of fields) f[k] = g[k];
+    if (g.phase === "miss" || g.phase === "lit") {
+      f.phase = g.isUke
+        ? "follow"
+        : g.turn > 0 || ["short", "long"].includes(g.error)
+          ? "turn"
+          : "approach";
+      f.walking = false;
+    }
+    return f;
+  }
+  // Only retain the last five seconds leading up to a resolution.
+  class Recorder {
+    constructor() {
+      this.frames = [];
+      this.last = null;
+      this.elapsed = 0;
+    }
+    record(g, dt) {
+      if (g.phase === "return" || g.phase === "finish") return;
+      const end = g.phase === "miss" || g.phase === "lit";
+      if (end && this.frames.length === 0) return;
+      this.elapsed += dt;
+      if (!end && this.frames.length && this.elapsed < 1 / RATE) return;
+      this.elapsed %= 1 / RATE;
+      // Retain the movement leading into a guided stop, however long one waits.
+      const last = this.frames.at(-1);
+      if (
+        !end &&
+        last?.phase === g.phase &&
+        g.assisted &&
+        ((g.phase === "turn" && g.turn === 1 && last.turn === 1) ||
+          (g.phase === "approach" &&
+            last.uke === g.uke &&
+            last.player === g.player &&
+            (g.waitForFeet || g.ready)))
+      )
+        return;
+      this.frames.push(sample(g));
+      if (this.frames.length > MAX) this.frames.shift();
+      if (end) {
+        this.last = this.frames;
+        this.frames = [];
+        this.elapsed = 0;
+      }
+    }
+  }
+  class Replay {
+    constructor(frames) {
+      this.frames = frames;
+      this.cursor = 0;
+      this.running = true;
+    }
+    get current() {
+      return this.frames[Math.round(this.cursor)];
+    }
+    get progress() {
+      return this.cursor / (this.frames.length - 1);
+    }
+    seek(value) {
+      this.running = false;
+      this.cursor = clamp(value, 0, 1) * (this.frames.length - 1);
+    }
+    step(by) {
+      this.running = false;
+      this.cursor = clamp(
+        Math.round(this.cursor) + by,
+        0,
+        this.frames.length - 1,
+      );
+    }
+    toggle() {
+      if (this.progress === 1) this.cursor = 0;
+      this.running = !this.running;
+    }
+    tick(dt) {
+      if (!this.running) return;
+      this.cursor += dt * RATE * 0.5;
+      if (this.progress >= 1) this.seek(1);
+    }
+  }
+  function read(f) {
+    if (f.isUke) {
+      if (f.phase === "invite")
+        return ["Acércate para iniciar el contacto.", false];
+      if (f.stable) return ["Las manos mantienen la conexión.", true];
+      return f.offset > 0
+        ? ["Se abre la distancia. Acércate.", false]
+        : ["Queda poco espacio. Cede terreno.", false];
+    }
+    if (f.phase === "approach") {
+      if (!f.placed) return ["Tus pies están fuera del aro.", false];
+      if (f.gap > REACH && !f.near)
+        return ["Todavía hay demasiada distancia.", false];
+      if (!f.near) return ["Ya no queda espacio para entrar.", false];
+      return ["Aquí tienes espacio para entrar.", true];
+    }
+    if (f.turn < OPEN) return ["El giro aún está en marcha.", false];
+    if (f.turn > CLOSE) return ["El momento de soltar ya pasó.", false];
+    return ["Ya miráis al mismo lado. Puedes soltar.", true];
+  }
+  return { Recorder, Replay, read, RATE };
+})();
+</script>
+    <script>
+// src/bay.js
+"use strict";
+Maai.bay = (() => {
+  const { W, H, mix, pens, random, surface } = Maai.pixel;
+  const { abs, sin, cos, round, floor, max, min, pow } = Math;
+  const SUN = 328,
+    SEA = 148;
+  const palettes = [
+    {
+      sky: ["#32234e", "#87507c", "#e07978", "#ffaf78", "#ffdfa1"],
+      sun: "#fff9cf",
+      sy: 101,
+      r: 32,
+      shine: "#ffbd55",
+      light: "#ffda87",
+      cloud: "#ac5062",
+      rim: "#ffcb80",
+      peaks: ["#d87973", "#a45668", "#6b4261", "#403453"],
+      water: ["#ffad72", "#c0646d", "#67416a", "#322d57"],
+    },
+    {
+      sky: ["#15183e", "#403466", "#9d4b79", "#f0746b", "#ffb065"],
+      sun: "#ffdf9a",
+      sy: 126,
+      r: 30,
+      shine: "#ff9761",
+      light: "#ffc562",
+      cloud: "#713e65",
+      rim: "#ff9975",
+      peaks: ["#ae5163", "#864164", "#4c305d", "#262344"],
+      water: ["#e77765", "#874264", "#3d305f", "#1f2447"],
+    },
+    {
+      sky: ["#0c102b", "#192554", "#254275", "#4179a0", "#81b7bb"],
+      sun: "#fff2d6",
+      sy: 69,
+      r: 23,
+      shine: "#97c5eb",
+      light: "#ffe891",
+      cloud: "#293969",
+      rim: "#6f9bc1",
+      peaks: ["#45658c", "#334e79", "#212f5d", "#171f40"],
+      water: ["#6c9eb5", "#375482", "#21345e", "#131c3e"],
+    },
+    {
+      sky: ["#1a415b", "#438392", "#8cc1b5", "#ffcd94", "#fff0bb"],
+      sun: "#fffbd3",
+      sy: 114,
+      r: 27,
+      shine: "#ffda94",
+      light: "#ffdf8a",
+      cloud: "#66959b",
+      rim: "#fff0cd",
+      peaks: ["#c29489", "#836f80", "#426073", "#273048"],
+      water: ["#fca57c", "#619196", "#34687d", "#20334b"],
+    },
+  ];
+  function horizon(p, n) {
+    const { box, poly, line, oval, grad, glow, ctx } = p;
+    const rand = random(138),
+      b = palettes[n];
+    grad(0, 0, W, SEA + 2, b.sky);
+    glow(SUN, b.sy, 131, b.shine, 0.63);
+    if (n === 1 || n === 2)
+      for (let i = 0; i < 165; i++) {
+        let x = rand(W),
+          y = rand(110);
+        box(x, y, 1, 1, i % 10 === 0 ? "#ffe9b9" : "#f1c2cc70");
+      }
+    function cloud(x, y, w, h, t) {
+      const base = mix(b.cloud, b.rim, t);
+      for (let j = 0; j < 20; j++) {
+        const s = rand(0.9, -0.9),
+          u = 1 - abs(s);
+        oval(
+          x + w * s,
+          y - rand(h * 0.48) * u,
+          rand(w * 0.36, 4) * u,
+          rand(h * 0.75) * u,
+          base,
+        );
+      }
+      for (let j = 0; j < 24; j++) {
+        const rx = rand(w * 1.1, -w);
+        box(
+          x + rx,
+          y + rand(5),
+          rand((w - rx) * 0.51, 2),
+          1,
+          j % 3 ? base : b.rim + "bc",
+        );
+      }
+      for (let j = 0; j < 22; j++) {
+        const rx = rand(w * 0.85, -w);
+        box(x + rx, y + rand(4, -h * 0.5), rand(17, 2), 1, b.rim + "56");
+      }
+    }
+    ctx.globalAlpha = 0.72;
+    cloud(184, 52, 80, 10, 0.12);
+    cloud(472, 66, 100, 16, 0.15);
+    cloud(147, 93, 97, 22, 0.36);
+    cloud(347, 39, 45, 5, 0.24);
+    cloud(406, 85, 40, 5, 0.5);
+    cloud(276, 72, 53, 6, 0.46);
+    ctx.globalAlpha = 1;
+    glow(SUN, b.sy, b.r * 2.35, b.shine, 0.64);
+    for (let i = 6; i > 0; i--)
+      oval(SUN, b.sy, b.r + i * 2, b.r + i * 2, b.sun + "09");
+    oval(SUN, b.sy, b.r, b.r, b.sun);
+    if (n === 2) {
+      oval(SUN - 7, b.sy - 8, 6, 5, "#dae4df");
+      oval(SUN - 11, b.sy - 3, 5, 4, "#dae4df");
+      oval(SUN - 9, b.sy - 6, 5, 6, "#dae4df");
+      oval(SUN + 11, b.sy + 11, 4, 3, "#e1e6e3");
+    }
+    ctx.globalAlpha = 0.8;
+    cloud(252, 108, 66, 6, 0.77);
+    cloud(426, 100, 75, 13, 0.49);
+    cloud(383, 116, 53, 6, 0.61);
+    cloud(195, 120, 56, 9, 0.6);
+    ctx.globalAlpha = 1;
+    // Backlit ridges with sloping, broken facets.
+    function ridge(points, layer) {
+      const shade = b.peaks[layer],
+        top = mix(shade, b.sky[4], 0.235);
+      let noise = 0,
+        ip = 0,
+        last = 0;
+      for (let x = 0; x < W; x++) {
+        if (x > points[ip + 2]) ip += 2;
+        let [x0, y0, x1, y1] = points.slice(ip, ip + 4);
+        noise = noise * 0.8 + rand(1.25, -1.25);
+        const y = round(y0 + ((y1 - y0) * (x - x0)) / (x1 - x0) + noise);
+        const c = mix(
+          shade,
+          b.sky[4],
+          max(0, 1 - abs(SUN - x) / 115) * (0.38 - layer * 0.05),
+        );
+        box(x, y, 1, SEA + 2 - y, c);
+        if (layer < 2 && x > 0 && y >= last) {
+          const k = rand(12);
+          line(x, y, x - k * 0.8, y + k, top + "77");
+        }
+        if (layer >= 2 && rand() < 0.52) {
+          const h = rand(2 + layer * 1.9);
+          line(x, y + 3, x, y - h, c);
+          if (h > 4) poly(c, x - 1, y, x, y - h + 1, x + 1, y);
+        }
+        last = y;
+      }
+    }
+    ridge(
+      [
+        0, 72, 64, 62, 107, 83, 155, 78, 217, 106, 261, 87, 308, 125, 350, 137,
+        392, 98, 437, 120, 490, 79, 512, 90,
+      ],
+      0,
+    );
+    ridge(
+      [
+        0, 88, 60, 101, 156, 77, 228, 123, 271, 111, 312, 134, 358, 142, 400,
+        123, 458, 90, 512, 73,
+      ],
+      1,
+    );
+    ridge(
+      [
+        0, 104, 75, 81, 186, 123, 223, 116, 274, 142, 292, 144, 329, 155, 383,
+        138, 414, 109, 435, 118, 485, 84, 512, 108,
+      ],
+      2,
+    );
+    function pine(x, y, h, c) {
+      box(x, y - h, 1, h, c);
+      for (let a = 1; a < 6; a++) {
+        const w = h * 0.039 * a;
+        oval(x, y - h + a * h * 0.135, w, 1.1, c);
+        line(x, y - h + a * h * 0.135 - 2, x - w, y - h + a * h * 0.135 + 1, c);
+      }
+    }
+    const ink = b.peaks[3];
+    function pagoda(x, y, size) {
+      let l = size;
+      const gold = b.light;
+      for (let i = 0; i < 5; i++) {
+        let w = round(l * (0.66 - 0.04 * i));
+        box(x - w, y - l * 0.54, w * 2, l * 0.55 + 1, ink);
+        for (let j = -w + 2; j < w - 1; j += 4) {
+          box(
+            x + j,
+            y - l * 0.35,
+            2,
+            max(1, l * 0.23),
+            rand() > 0.35 ? gold : "#a85656",
+          );
+          if (j < 0) box(x + j - 1, y - l * 0.44, 1, l * 0.41, "#a04e53");
+        }
+        box(x - w - 3, y - 1, w * 2 + 6, 1, ink);
+        y -= round(l * 0.52);
+        poly(
+          ink,
+          x - l - 3,
+          y - 4,
+          x - l + 1,
+          y - 2,
+          x - w * 0.6,
+          y - l * 0.24,
+          x,
+          y - l * 0.56,
+          x + w * 0.6,
+          y - l * 0.24,
+          x + l - 1,
+          y - 2,
+          x + l + 3,
+          y - 4,
+          x + l,
+          y,
+          x + w,
+          y + 2,
+          x - w,
+          y + 2,
+          x - l,
+          y,
+        );
+        line(x - l - 2, y - 4, x - l + 2, y - 2, b.rim);
+        line(x - l + 3, y - 2, x, y - l * 0.56, "#ad585d");
+        box(x - l + 4, y - 1, l * 0.7, 1, mix(ink, gold, 0.34));
+        y -= round(l * 0.21);
+        l *= 0.9;
+      }
+      box(x - 1, y - 9, 3, 7, ink);
+      box(x, y - 18, 1, 15, ink);
+      for (let i = 0; i < 4; i++) box(x - 2, y - 7 - i * 2, 5, 1, ink);
+      box(x, y - 19, 1, 1, gold);
+    }
+    pagoda(415, 132, 19);
+    for (let i = 0; i < 45; i++) {
+      let x = rand(255, -15);
+      const y = 126 + x * 0.078 + rand(5);
+      pine(x, y, rand(14, 4), ink);
+    }
+    ridge(
+      [
+        0, 112, 100, 119, 150, 133, 202, 130, 245, 143, 267, 154, 347, 158, 380,
+        142, 419, 131, 470, 122, 512, 115,
+      ],
+      3,
+    );
+    for (let i = 0; i < 48; i++) {
+      const x = i < 26 ? rand(234, 20) : rand(514, 382);
+      const y = x < 300 ? 145 + (x - 207) * 0.085 : 144 - (x - 375) * 0.12;
+      if (i % 3 === 0) {
+        pine(x, y, rand(27, 8), ink);
+        continue;
+      }
+      const w = round(rand(10, 4));
+      box(x - w, y - 4, w * 2, 7, ink);
+      poly(
+        ink,
+        x - w - 4,
+        y - 4,
+        x - w * 0.5,
+        y - 9,
+        x + w * 0.5,
+        y - 9,
+        x + w + 3,
+        y - 4,
+        x + w,
+        y - 2,
+        x - w,
+        y - 2,
+      );
+      line(x - w - 3, y - 5, x - w * 0.5, y - 9, mix(ink, b.rim, 0.6));
+      for (let j = -w + 1; j < w; j += 3)
+        box(x + j, y - 2, 2, 2, rand() < 0.72 ? b.light : "#b65d51");
+      if (i % 4 === 0) glow(x, y, 7, "#ffb14d", 0.5);
+    }
+    glow(SUN, SEA - 15, 52, b.shine, 0.35);
+  }
+  function sea(p, n) {
+    const { box, line, oval, poly, grad, ctx } = p;
+    const rand = random(92),
+      b = palettes[n];
+    grad(0, SEA, W, 65, b.water);
+    for (let y = SEA; y < 211; y++) {
+      for (let i = 0; i < 25; i++) {
+        let x = rand(W);
+        box(x, y, rand(20, 1), 1, i % 2 ? b.peaks[3] + "44" : b.sky[4] + "26");
+      }
+      const w = round((y - SEA) * 1.5 + rand(31, 15));
+      box(SUN - w, y, w * 2, 1, b.shine + "38");
+      for (let j = 0; j < 6; j++) {
+        let x = (rand() - 0.5 + rand() - 0.5) * (45 + y - SEA);
+        box(
+          SUN + x - 8,
+          y,
+          rand(15, 1),
+          1,
+          j % 2 ? b.sun + "bc" : b.shine + "91",
+        );
+      }
+    }
+    for (let i = 0; i < 2; i++) {
+      const x = i ? 390 : 170;
+      for (let j = 0; j < 320; j++) {
+        let sy = rand(1),
+          y = sy * 48 + SEA;
+        box(
+          x + rand(106, -56) * (i ? 1 : -1),
+          y,
+          rand(20),
+          1,
+          rand() > sy ? b.peaks[3] + "72" : "#dda4724b",
+        );
+      }
+    }
+    // The tide gate and its reflection.
+    function gate(x, y) {
+      const c = "#37213a",
+        r = "#ad4240",
+        hi = "#ff9961";
+      for (let d of [-1, 1]) {
+        let a = x + d * 12;
+        box(a - 1, y - 24, 4, 25, r);
+        box(a - 1, y - 24, 2, 25, c);
+        box(a + 2, y - 23, 1, 19, hi);
+        box(a - 2, y - 4, 6, 5, c);
+        box(a - 2, y - 24, 6, 2, c);
+      }
+      box(x - 18, y - 19, 37, 2, r);
+      box(x - 18, y - 18, 37, 1, c);
+      box(x - 20, y - 25, 41, 3, r);
+      box(x - 2, y - 23, 5, 5, c);
+      box(x, y - 22, 1, 3, hi);
+      poly(
+        c,
+        x - 23,
+        y - 29,
+        x - 14,
+        y - 27,
+        x + 14,
+        y - 27,
+        x + 23,
+        y - 29,
+        x + 20,
+        y - 25,
+        x + 15,
+        y - 24,
+        x - 15,
+        y - 24,
+        x - 20,
+        y - 25,
+      );
+      for (let j = 0; j < 22; j++) {
+        const d = rand(2, -2);
+        box(x + d - 13, y + j + 1, 3, 1, c + "77");
+        box(x + d + 11, y + j + 1, 3, 1, c + "77");
+        if (j > 17) box(x + d - 16, y + j + 1, 34, 1, c + "50");
+      }
+    }
+    gate(222, 160);
+    for (let i = 0; i < 80; i++) {
+      const x = rand(193, -18);
+      const y = 154 + rand(10) - x * 0.018;
+      oval(x, y, rand(26, 3), rand(5, 1), b.peaks[3]);
+      box(x, y + 4, rand(28), 1, b.light + "a0");
+    }
+    for (let i = 0; i < 2; i++) {
+      let x = i ? 370 : 265,
+        y = i ? 161 : 154;
+      poly(b.peaks[3], x - 9, y - 2, x + 10, y - 2, x + 6, y + 1, x - 5, y + 1);
+      box(x, y - 10, 1, 9, b.peaks[3]);
+      poly(b.peaks[3], x - 1, y - 10, x - 5, y - 4, x - 1, y - 4);
+      box(x + 2, y - 3, 2, 1, b.light);
+      box(x - 4, y + 2, 12, 1, b.peaks[3] + "a8");
+    }
+  }
+
+  function platform(p, n) {
+    const { box, line, poly, glow, grad } = p;
+    const rand = random(303),
+      shade = "#17152a";
+    const colors = ["#b06651", "#925062", "#4b4d6e", "#865d53"];
+    const warm = ["#ffbf6a", "#ed956d", "#83aaa9", "#ffd285"][n];
+    box(0, 199, W, H - 199, shade);
+    for (let j = 0; j < 8; j++) {
+      let y = 200 + 5 * j + j * j * 0.35,
+        h = round(5 + j * 0.7);
+      for (let x = -rand(110); x < W;) {
+        const w = round(rand(145, 76)),
+          pct = rand(0.3, 0.02);
+        const c = mix(colors[n], shade, pct + 0.058 * j);
+        box(x, y, w, h - 1, c);
+        box(x, y, w, 1, mix(c, warm, 0.45));
+        for (let i = 0; i < 38; i++) {
+          const k = rand(w - 4),
+            r = rand(h - 3, 1),
+            len = rand(min(w - k - 1, 31));
+          box(x + k, y + r, len, 1, i % 3 ? shade + "35" : warm + "51");
+        }
+        for (let k = 2; k < w; k += w - 4) box(x + k, y + 2, 1, 1, shade);
+        x += w + 1;
+      }
+    }
+    for (let i = 0; i < 230; i++) {
+      let y = rand(246, 199),
+        x = SUN + rand(120, -120) + rand(50, -50);
+      box(x, y, rand(24, 2), 1, warm + "5c");
+    }
+    glow(SUN, 192, 103, warm, 0.25);
+    box(0, 198, W, 1, warm);
+    grad(0, 219, W, 61, ["#14132b00", "#17132d65", "#121124"]);
+    for (let x = 0; x < 512; x += 54) {
+      box(x, 249, 21, 35, "#20152b");
+      box(x - 1, 249, 23, 5, "#352039");
+      box(x + 3, 250, 2, 20, "#33213a");
+    }
+    box(0, 248, W, 3, shade);
+    box(0, 248, W, 1, "#97525c");
+    for (let d of [0, 1]) {
+      const x = d ? 475 : 35;
+      for (let j = 0; j < 65; j++) {
+        const y = 188 + j * 0.4 - j * j * 0.004;
+        box(x + (d ? j : -j), y, 1, 2, shade);
+      }
+      box(x - 6, 181, 13, 19, shade);
+      box(x - 5, 183, 3, 16, "#754052");
+      box(x + 4, 184, 1, 15, "#bf5a46");
+      box(x - 7, 180, 15, 4, "#40213a");
+      box(x - 7, 180, 15, 1, warm);
+      for (let j = 0; j < 4; j++)
+        line(x - 6, 187 + j * 2, x + 6, 186 + j * 2, "#ac6151");
+    }
+  }
+  // Leaf masses are layered from shade to backlit tips. Small gaps show the sky.
+  function maple(p, n, side) {
+    const { poly, line, box, oval, ctx } = p;
+    const rand = random(side ? 66 : 34);
+    ctx.save();
+    if (side) {
+      ctx.translate(W, 0);
+      ctx.scale(-1, 1);
+    }
+    const bark = "#171329",
+      edge = "#552039";
+    const leaves = [
+      ["#341431", "#651633", "#a52538", "#d63a31", "#f76332", "#ffa048"],
+      ["#241435", "#4d1639", "#81163a", "#ba283b", "#e84636", "#fe7e43"],
+      ["#100f2b", "#271939", "#4c1c47", "#712149", "#99314f", "#cb4959"],
+      ["#152637", "#193746", "#245253", "#487456", "#99a751", "#efbd64"],
+    ][n];
+    function cluster(x, y, w, h) {
+      const layer = rand() > 0.33 ? 1 : 0;
+      for (let k = 0; k < 75; k++) {
+        const t = rand(1, -1),
+          u = rand(1, -1);
+        const xx = x + w * t,
+          yy = y + u * h * (1 - t * t);
+        const b = rand(6, 2);
+        oval(xx, yy, b + 1, b * 0.67, leaves[layer]);
+        for (let j = 0; j < 7; j++) {
+          const a = rand(7, -7);
+          box(xx + a, yy + rand(7, -7), rand(5, 1), rand(3, 1), leaves[layer]);
+        }
+      }
+      for (let i = 0; i < 130; i++) {
+        const t = rand(1, -1),
+          u = rand(1, -1);
+        const xx = x + w * t,
+          yy = y + u * h * (1 - t * t);
+        const f = clampInt(2 + layer + floor(u * 1.35 + rand(1.7, -0.7)), 1, 4);
+        for (let j = 0; j < 6; j++) {
+          const a = rand(7, -5),
+            b = rand(6, -4);
+          box(
+            xx + a,
+            yy + b,
+            rand(5, 1),
+            rand(3, 1),
+            leaves[clampInt(f + (b > 3 ? 1 : 0), 1, 5)],
+          );
+        }
+      }
+    }
+    function clampInt(x, a, b) {
+      return max(a, min(b, x));
+    }
+    function branch(x, y, dx, dy, w) {
+      let x2 = x + dx,
+        y2 = y + dy;
+      if (w > 2) {
+        poly(bark, x, y - w, x2, y2 - w * 0.57, x2, y2 + w * 0.57, x, y + w);
+        line(x, y + w, x2, y2 + w * 0.57, edge);
+      } else line(x, y, x2, y2, bark, w);
+    }
+    if (!side) {
+      cluster(54, 58, 66, 33);
+      cluster(79, 20, 69, 34);
+      cluster(149, 22, 60, 15);
+      cluster(191, 9, 47, 14);
+      cluster(251, 0, 45, 11);
+      branch(0, 123, 61, -56, 23);
+      branch(56, 66, 69, -25, 11);
+      branch(114, 45, 50, -31, 6);
+      branch(144, 26, 62, -4, 4);
+      branch(194, 22, 44, -14, 2);
+      branch(166, 22, 39, 16, 2);
+      branch(146, 34, 41, 12, 2);
+      branch(184, 45, 32, -4, 1);
+      branch(21, 83, 17, -79, 19);
+      poly(bark, 0, 30, 32, 13, 48, 85, 27, 138, 27, 175, 55, 207, 0, 227);
+      cluster(165, 24, 32, 11);
+      cluster(218, 15, 26, 9);
+      cluster(198, 45, 21, 7);
+      cluster(40, 24, 45, 25);
+      cluster(90, 36, 39, 19);
+    } else {
+      cluster(24, 47, 34, 37);
+      cluster(65, 13, 51, 19);
+      cluster(125, -2, 49, 15);
+      branch(0, 59, 46, -34, 11);
+      branch(35, 34, 36, -4, 5);
+      branch(63, 31, 60, -18, 3);
+      branch(109, 16, 36, 4, 1);
+      branch(51, 32, 33, 17, 3);
+      branch(80, 48, 33, -7, 1);
+      branch(15, 46, 24, -47, 15);
+      branch(32, 43, 14, 25, 4);
+      branch(43, 67, 30, 7, 2);
+      branch(2, 118, 29, -56, 6);
+      branch(25, 75, 27, 17, 1);
+      poly(
+        bark,
+        0,
+        0,
+        19,
+        28,
+        21,
+        57,
+        15,
+        102,
+        7,
+        138,
+        21,
+        192,
+        46,
+        211,
+        0,
+        221,
+      );
+      poly(edge, 15, 110, 24, 77, 16, 91, 9, 132, 22, 188, 12, 137);
+      cluster(54, 6, 47, 20);
+      cluster(57, 78, 27, 12);
+      cluster(94, 47, 27, 8);
+      cluster(153, 17, 28, 11);
+      cluster(190, 3, 28, 7);
+      cluster(16, 87, 20, 15);
+    }
+    ctx.restore();
+  }
+  function foreground(p, n) {
+    const { line, box, oval, poly, ctx } = p;
+    const rand = random(370);
+    for (let d of [0, 1]) {
+      ctx.save();
+      if (d) {
+        ctx.translate(W, 0);
+        ctx.scale(-1, 1);
+      }
+      const c = "#101123";
+      for (let i = 0; i < 230; i++) {
+        let x = rand(135),
+          y = 221 + x * 0.54 + rand(23);
+        let h = rand(29, 3),
+          w = rand(19, -13);
+        poly(
+          i % 6 ? c : "#301c36",
+          x - 2,
+          y + 5,
+          x + w * 0.4,
+          y - h * 0.63,
+          x + w,
+          y - h,
+          x + w * 0.6,
+          y - h * 0.52,
+          x + 2,
+          y + 5,
+        );
+        if (i % 4 === 0)
+          line(x + w, y - h, x + w * 0.6, y - h * 0.55, "#8e3b48");
+        oval(x, y + 5, 9, 6, c);
+        if (i % 7 === 0) box(x + w, y - h, 3, 2, i % 2 ? "#df4936" : "#913044");
+      }
+      for (let i = 0; i < 35; i++) {
+        const x = rand(102);
+        oval(x, 234 + x * 0.54, 19, 13, c);
+      }
+      ctx.restore();
+    }
+    for (let i = 0; i < 99; i++) {
+      let x = rand(512),
+        y = rand(247, 199);
+      if (abs(x - 256) < 156 && i % 3) continue;
+      box(x, y, rand(5, 1), 1, i % 2 ? "#ee6341" : "#a52e32");
+      box(x - 1, y + 1, 3, 1, "#713246");
+    }
+  }
+  function lantern(p, x, y, s = 1) {
+    const { ctx, glow, box, oval, line } = p;
+    const c = "#25172b";
+    ctx.save();
+    ctx.translate(round(x), round(y));
+    ctx.scale(s, s);
+    glow(0, 0, 31, "#ff6039", 0.44);
+    glow(0, 0, 20, "#ffb548", 0.47);
+    box(-1, 10, 3, 6, "#a9282b");
+    box(0, 12, 1, 6, "#ff6a30");
+    box(-4, -13, 9, 25, c);
+    box(-5, -12, 11, 24, c);
+    oval(0, 0, 9, 11, "#842335");
+    oval(0, 0, 8, 11, "#fa412a");
+    oval(0, 0, 6, 10, "#ff9034");
+    oval(0, 0, 4, 8, "#ffcf52");
+    oval(0, 0, 3, 6, "#ffed97");
+    for (let i = -8; i <= 8; i += 3) box(-7, i, 15, 1, "#a8222245");
+    box(-4, -12, 9, 1, "#e47842");
+    box(-4, 11, 9, 1, "#e47842");
+    glow(0, 0, 15, "#ff9b38", 0.32);
+    ctx.restore();
+  }
+  const cached = [];
+  function still(n) {
+    if (!cached[n]) {
+      const bg = surface(),
+        p = pens(bg.getContext("2d"));
+      horizon(p, n);
+      sea(p, n);
+      platform(p, n);
+      maple(p, n, 0);
+      maple(p, n, 1);
+      foreground(p, n);
+      cached[n] = bg;
+    }
+    return cached[n];
+  }
+  function draw(p, n, time, lights = 0) {
+    const { ctx, box, line, sparkle, glow } = p;
+    const b = palettes[n],
+      randomWave = random(50);
+    ctx.drawImage(still(n), 0, 0);
+    const t = time;
+    for (let i = 0; i < 115; i++) {
+      let x = randomWave(451, 52) + sin(i + t) * 5,
+        y = randomWave(197, 149),
+        a = sin(i * 4 + t * 2);
+      box(
+        x,
+        y,
+        randomWave(14, 3) * a,
+        1,
+        a > 0.7 ? b.sun + "b0" : b.peaks[3] + "4f",
+      );
+    }
+    for (let i = 0; i < 23; i++) {
+      const x = SUN + randomWave(52, -52),
+        y = randomWave(194, 150);
+      if (sin(t * 3 + i * 8) > 0.86) sparkle(x, y, b.sun, i % 3 ? 1 : 2);
+    }
+    for (let i = 0; i < 6; i++) {
+      let x = round(286 - ((t * 4 + i * 10) % 160) + 100),
+        y = round(61 - 10 * sin(t * 0.4 + i * 0.06) - i * 1.7 + (i % 3) * 3);
+      let v = round(sin(t * 4 + i) * 1.5);
+      line(x, y, x - 3, y - 1 + v, "#442343");
+      line(x, y, x + 2, y - 2 + v, "#442343");
+    }
+    for (let [x, y, s] of [
+      [462, 96, 1],
+      [492, 134, 0.8],
+      [82, 103, 0.8],
+    ]) {
+      const xx = x + sin(t * 0.9 + x) * 1.4;
+      line(x, 22, xx, y - 10 * s, "#27172d");
+      lantern(p, xx, y, s);
+    }
+    for (let i = 0; i < lights; i++) {
+      const x =
+        [
+          78, 404, 195, 350, 137, 261, 385, 175, 108, 311, 433, 252, 159, 309,
+          62, 222,
+        ][i % 16] +
+        sin(t * 0.46 + i) * 7;
+      const y = 174 + sin(t * 1.9 + i) * 1.7 + ((i * 7) % 16);
+      glow(x, y, 16, "#ffb038", 0.7);
+      box(x - 5, y + 3, 11, 2, "#5b3038");
+      box(x - 3, y - 3, 7, 6, "#ff9646");
+      box(x - 2, y - 3, 4, 5, "#fff5b4");
+      for (let j = 0; j < 4; j++)
+        box(x - 3 + sin(t * 2 + j) * 2, y + 6 + j * 2, 5, 1, "#ffb747ad");
+    }
+  }
+  function leaves(p, t) {
+    const { box } = p,
+      rand = random(24);
+    for (let i = 0; i < 35; i++) {
+      const y = (rand(240) + t * rand(20, 7)) % 245;
+      const x = (rand(512) + t * rand(21, 9) + sin(i + t * 2) * 9) % 512;
+      const s = sin(i + t * 4);
+      if (i % 3 === 0) {
+        box(x, y, 1, 1, "#ffe17b");
+        continue;
+      }
+      box(x, y, 3, 1, i % 2 ? "#e6402b" : "#ff9644");
+      box(x + s * 2, y + 1, 2, 1, i % 2 ? "#ff7b32" : "#ec462e");
+      if (i % 5 === 0) box(x + 1, y - 1, 2, 1, "#ffca4c");
+    }
+  }
+  return { draw, leaves, lantern };
+})();
+</script>
+    <script>
+// src/actors.js
+"use strict";
+Maai.actors = (() => {
+  const { sin, cos, abs, min, max, round, PI } = Math;
+  const { clamp, ease } = Maai.tide;
+  const ink = "#100f21",
+    shadow = "#29172b",
+    skin = "#ec9a67",
+    warm = "#ffd194",
+    sun = "#fff2bf",
+    darkSkin = "#a95845";
+  const outfits = [
+    ["#85809a", "#bcb7c0", "#f4e3cb", "#fffadb"],
+    ["#174053", "#27616d", "#478388", "#a9c5ab"],
+  ];
+  const hair = ["#191326", "#363046", "#51405a", "#b36951"];
+  const silver = ["#393040", "#766676", "#ad9da1", "#f6d2a4"];
+  function face(p, partner, x, y, t, back, tilt) {
+    const { box, poly, line, oval, ctx } = p;
+    const h = partner ? silver : hair;
+    ctx.save();
+    ctx.translate(round(x), round(y + tilt));
+    if (!partner) {
+      // The red tie and two loose ends make the lead easy to find mid-turn.
+      for (let i = 0; i < 2; i++) {
+        let px = -9,
+          py = -2;
+        for (let j = 1; j <= 9; j++) {
+          const xx = -9 - 2 * j,
+            yy =
+              -2 + sin(t * 3 + j * 0.62 + i) * j * 0.32 + j * (i ? 0.84 : 0.29);
+          line(px, py, xx, yy, i ? "#bc1e25" : "#ff4328", i ? 2 : 1);
+          px = xx;
+          py = yy;
+        }
+      }
+      oval(-8, -5, 5, 5, ink);
+      oval(-9, -5, 3, 4, h[1]);
+      box(-10, -8, 3, 1, h[2]);
+      oval(-9, -4, 3, 2, h[0]);
+      line(-9, -1, -5, -6, "#ef3927", 2);
+      box(-8, -4, 2, 2, "#ffb14f");
+    }
+    poly(
+      ink,
+      -7,
+      -4,
+      -1,
+      -9,
+      6,
+      -7,
+      8,
+      -3,
+      8,
+      2,
+      10,
+      4,
+      8,
+      5,
+      7,
+      9,
+      0,
+      9,
+      -4,
+      7,
+      -7,
+      2,
+    );
+    poly(darkSkin, -4, -1, 6, -5, 7, 1, 9, 4, 7, 5, 6, 8, 1, 8, -4, 4);
+    poly(skin, 0, -1, 6, -4, 6, 1, 8, 4, 6, 5, 6, 7, 2, 7, -1, 5);
+    box(6, -2, 1, 5, warm);
+    box(7, 3, 2, 1, warm);
+    box(3, 3, 3, 1, warm);
+    box(3, 0, 4, 1, shadow);
+    box(5, 1, 1, 2, ink);
+    box(4, 2, 1, 1, "#ffeecc");
+    box(5, 5, 2, 1, darkSkin);
+    box(1, 4, 2, 1, "#dd7650");
+    if (partner) {
+      poly(h[1], -1, 2, 2, 5, 4, 7, 7, 6, 6, 10, 3, 11, 0, 8);
+      box(5, 8, 2, 1, h[3]);
+    }
+    poly(
+      ink,
+      -7,
+      6,
+      -9,
+      -1,
+      -8,
+      -6,
+      -5,
+      -9,
+      1,
+      -10,
+      7,
+      -8,
+      10,
+      -4,
+      7,
+      -4,
+      4,
+      -1,
+      5,
+      -4,
+      0,
+      0,
+      -1,
+      5,
+      -4,
+      8,
+    );
+    poly(
+      h[0],
+      -6,
+      5,
+      -8,
+      -2,
+      -6,
+      -7,
+      -2,
+      -9,
+      6,
+      -7,
+      8,
+      -5,
+      4,
+      -4,
+      -2,
+      0,
+      -3,
+      5,
+    );
+    poly(
+      h[1],
+      -7,
+      -3,
+      -5,
+      -7,
+      -1,
+      -9,
+      6,
+      -7,
+      8,
+      -5,
+      4,
+      -6,
+      1,
+      -4,
+      -2,
+      -3,
+      -1,
+      -5,
+    );
+    line(-2, -9, 3, -8, h[2]);
+    line(4, -8, 8, -6, h[3]);
+    box(6, -5, 2, 1, h[2]);
+    box(-6, -4, 3, 1, h[2]);
+    box(-1, 1, 2, 3, skin);
+    box(-1, 2, 1, 1, warm);
+    if (partner) {
+      poly(
+        h[2],
+        -7,
+        -5,
+        -10,
+        -7,
+        -5,
+        -7,
+        -6,
+        -10,
+        -1,
+        -9,
+        3,
+        -12,
+        3,
+        -10,
+        9,
+        -10,
+        7,
+        -8,
+        10,
+        -7,
+        6,
+        -5,
+        1,
+        -6,
+        -4,
+        -5,
+      );
+      line(-3, -8, 2, -9, h[3]);
+      box(5, -9, 3, 1, sun);
+    }
+    if (back > 0.12) {
+      let w = round(back * 8);
+      poly(h[0], -7, -1, 2, -5, w, -3, w + 1, 4, 1, 7, -5, 6);
+      line(0, -5, w, -5, h[1]);
+    }
+    ctx.restore();
+  }
+  function hakama(p, y, spread, step, tilt, partner) {
+    const { poly, line, box } = p;
+    const shade = partner ? "#112235" : "#191931",
+      mid = partner ? "#20384b" : "#30304a",
+      lit = partner ? "#375464" : "#504661";
+    const rim = partner ? "#67807b" : "#997267";
+    for (let d of [-1, 1]) {
+      let x = round(spread * d - step * 3),
+        heel = -round(max(0, d * step) * 4),
+        end = x + d * 8;
+      poly(
+        ink,
+        x - 4,
+        heel - 9,
+        x + 4,
+        heel - 8,
+        x + 4,
+        heel - 3,
+        end,
+        heel - 2,
+        end,
+        heel + 1,
+        x - 5,
+        heel + 1,
+      );
+      box(x - 3, heel - 7, 6, 6, darkSkin);
+      line(x - 2, heel - 4, end - d, heel - 1, skin, 2);
+      box(x - 3, heel - 2, 7, 2, skin);
+      box(end - (d > 0 ? 3 : -1), heel - 2, 3, 1, warm);
+      const hem = heel - 4;
+      poly(
+        ink,
+        -d * 3,
+        y,
+        d * 10,
+        y,
+        d * 12 + tilt,
+        y + 8,
+        x + d * 9,
+        hem - 8,
+        x + d * 10,
+        hem - 2,
+        x + d * 2,
+        hem + 1,
+        x - d * 8,
+        hem,
+        x - d * 10,
+        hem - 4,
+        -d * 2,
+        y + 22,
+      );
+      poly(
+        shade,
+        0,
+        y,
+        d * 9,
+        y + 1,
+        x + d * 7,
+        hem - 8,
+        x + d * 8,
+        hem - 3,
+        x,
+        hem - 1,
+        x - d * 8,
+        hem - 3,
+        0,
+        y + 19,
+      );
+      poly(
+        mid,
+        d * 7,
+        y + 1,
+        d * 10,
+        y + 6,
+        x + d * 7,
+        hem - 4,
+        x + d * 3,
+        hem - 3,
+      );
+      poly(mid, d * 4, y + 2, x + d, hem - 3, x - 4 * d, hem - 2);
+      line(8 * d, y + 1, x + d * 7, hem - 5, lit);
+      line(x + d * 5, hem - 4, x + d * 8, hem - 5, rim);
+      line(4 * d, y + 3, x - d * 2, hem - 6, lit);
+      line(x - 7 * d, hem - 2, x + d, hem - 2, ink);
+      line(x - d * 4, hem - 3, x + d, hem - 4, lit);
+      line(x - d * 7, hem - 5, d * 3, y + 10, ink);
+    }
+    poly(ink, -5, y, 6, y + 1, 4, y + 16, -4, y + 27, -5, y + 14);
+    poly(mid, -4, y + 2, 1, y + 4, -3, y + 20);
+  }
+  function sleeve(p, x, y, tx, ty, col, far) {
+    const { box, poly, line } = p;
+    const [low, mid, high, edge] = col;
+    // Solve a two-link arm, then hang cloth from the elbow.
+    let reach = Math.hypot(tx - x, ty - y);
+    const elbow = clamp(13 - reach * 0.29, 0, 9);
+    const ex = round((x + tx) * 0.5 - 2),
+      ey = round((y + ty) * 0.5 + elbow);
+    const wx = round(tx + (ex - tx) * 0.31),
+      wy = round(ty + (ey - ty) * 0.31);
+    line(wx - 2, wy - 2, tx - 2, ty - 2, ink, 6);
+    line(wx - 1, wy - 1, tx - 1, ty - 1, far ? darkSkin : skin, 4);
+    poly(
+      ink,
+      x - 5,
+      y + 3,
+      x - 2,
+      y - 5,
+      x + 4,
+      y - 5,
+      ex + 1,
+      ey - 5,
+      wx,
+      wy - 5,
+      wx + 4,
+      wy + 5,
+      ex + 3,
+      ey + 8,
+      ex - 6,
+      ey + 7,
+      x - 5,
+      y + 9,
+    );
+    poly(
+      far ? low : mid,
+      x - 4,
+      y + 3,
+      x - 2,
+      y - 4,
+      x + 4,
+      y - 4,
+      ex,
+      ey - 4,
+      wx,
+      wy - 4,
+      wx + 3,
+      wy + 4,
+      ex + 2,
+      ey + 7,
+      ex - 5,
+      ey + 6,
+      x - 4,
+      y + 8,
+    );
+    poly(
+      far ? mid : high,
+      x - 4,
+      y,
+      x - 1,
+      y - 4,
+      x + 3,
+      y - 4,
+      ex + 1,
+      ey - 3,
+      wx,
+      wy - 4,
+      wx + 1,
+      wy + 1,
+      ex,
+      ey + 4,
+      ex - 4,
+      ey + 2,
+    );
+    line(ex - 4, ey + 1, ex + 2, ey + 5, low);
+    line(wx - 2, wy - 3, wx + 1, wy + 4, far ? high : edge);
+    line(wx - 3, wy - 1, ex + 1, ey, far ? low : mid);
+    line(x - 1, y - 4, x + 4, y - 4, far ? high : edge);
+    box(tx - 1, ty - 3, 5, 5, shadow);
+    box(tx, ty - 3, 4, 4, far ? skin : warm);
+    box(tx + 2, ty - 5, 2, 3, skin);
+    box(tx, ty - 2, 2, 3, far ? darkSkin : skin);
+    box(tx + 3, ty - 4, 1, 3, warm);
+  }
+
+  function body(
+    p,
+    {
+      x,
+      y,
+      dir,
+      partner,
+      t,
+      walk = 0,
+      turn = 0,
+      reach = 0,
+      hand = null,
+      bow = 0,
+      step = 0,
+    },
+  ) {
+    const { box, line, poly, ctx } = p;
+    const outfit = outfits[+partner];
+    const [low, mid, high, edge] = outfit;
+    const bob = sin(t * 2.35 + (partner ? 2 : 0)),
+      stride = sin(walk) * step;
+    const back = 1 - abs(cos(turn * PI));
+    const facing = (turn > 0.5 ? -1 : 1) * dir;
+    ctx.save();
+    ctx.translate(round(x), round(y));
+    ctx.scale(facing, 1);
+    const spread = round(17 - 6 * back + stride * 7 + 4 * reach);
+    const waist = round(-36 + abs(stride) * 2 + reach * 2 + back * 2);
+    const neck = round(waist - 24 + bob + bow * 4);
+    const lean = round(2 + reach * 5 + bow * 11 + step * 2);
+    hakama(p, waist, spread, stride, lean, partner);
+    const nearHand = hand
+      ? [round((hand.x - x) * facing), round(hand.y - y)]
+      : [round(19 + lean + reach * 8), round(neck + 7 + bob + 3 * step)];
+    sleeve(
+      p,
+      lean + 6,
+      neck + 6,
+      round(25 + lean + 6 * reach - 21 * back),
+      round(neck + 2 + bob + step * 4 + 9 * back),
+      outfit,
+      true,
+    );
+    poly(
+      ink,
+      -10,
+      waist,
+      -12,
+      waist - 5,
+      lean - 11,
+      neck + 3,
+      lean - 5,
+      neck - 2,
+      lean + 6,
+      neck - 2,
+      lean + 11,
+      neck + 6,
+      10,
+      waist - 1,
+      8,
+      waist + 3,
+    );
+    poly(
+      low,
+      -9,
+      waist,
+      -10,
+      waist - 6,
+      lean - 10,
+      neck + 4,
+      lean - 5,
+      neck - 1,
+      lean + 6,
+      neck - 1,
+      lean + 10,
+      neck + 6,
+      9,
+      waist - 1,
+      8,
+      waist + 2,
+    );
+    poly(
+      high,
+      -7,
+      waist - 1,
+      lean - 8,
+      neck + 3,
+      lean - 4,
+      neck - 1,
+      lean + 6,
+      neck - 1,
+      lean + 9,
+      neck + 6,
+      8,
+      waist - 1,
+    );
+    poly(
+      mid,
+      -7,
+      waist - 2,
+      lean - 8,
+      neck + 3,
+      lean - 3,
+      neck + 4,
+      lean + 5,
+      waist - 2,
+    );
+    poly(
+      ink,
+      lean - 3,
+      neck - 4,
+      lean + 5,
+      neck - 4,
+      lean + 6,
+      neck + 8,
+      lean + 2,
+      neck + 5,
+    );
+    poly(
+      darkSkin,
+      lean - 2,
+      neck - 4,
+      lean + 4,
+      neck - 6,
+      lean + 5,
+      neck + 5,
+      lean - 1,
+      neck + 1,
+    );
+    if (back < 0.6) {
+      line(lean + 7, neck + 2, 6, waist - 2, low, 2);
+      line(lean - 4, neck, lean + 8, neck + 12, low, 2);
+      line(lean - 4, neck - 1, lean + 8, neck + 11, edge, 2);
+      line(lean + 7, neck + 1, lean + 8, neck + 8, edge);
+      line(lean + 6, waist - 6, 8, waist - 5, mid);
+    } else {
+      line(lean - 1, neck + 2, 0, waist, mid);
+      box(lean - 2, neck + 4, 4, 4, low);
+      box(lean - 1, neck + 5, 2, 2, edge);
+    }
+    box(-10, waist - 3, 20, 5, ink);
+    line(-10, waist - 2, 9, waist - 1, "#413449");
+    box(5, waist - 2, 4, 4, "#0e1020");
+    line(6, waist, 2, waist + 8, ink, 2);
+    line(7, waist, 12, waist + 6, ink, 2);
+    box(-8, waist - 3, 5, 1, low);
+    face(p, partner, lean + 1, neck - 8, t, back, round(bow * 2));
+    sleeve(p, lean - 6, neck + 6, nearHand[0], nearHand[1], outfit, false);
+    ctx.restore();
+  }
+  function echo(p, g, t) {
+    const { oval, glow, box, sparkle } = p;
+    const contact = g.phase === "follow" || g.phase === "lit";
+    const mid = (g.player + g.partner) * 0.5;
+    const y = 170 + round(2 * sin(t * 3));
+    const color = g.stable ? "#fff5b4" : g.offset > 0 ? "#84f4ff" : "#ff6238";
+    const bow = g.finished ? min(1, g.age * 2) : 0;
+    const ext = clamp(g.gap / 2, 19, 40);
+    for (let partner of [true, false]) {
+      const x = partner ? g.partner : g.player;
+      const dir = partner ? -g.dir : g.dir;
+      oval(x, 224, 31, 5, "#160d2475");
+      oval(x, 224, 24, 3, "#140c206d");
+      body(p, {
+        x,
+        y: 224,
+        dir,
+        partner,
+        t,
+        walk: (partner ? g.travel : g.distance) * 0.14,
+        step: partner ? clamp(abs(g.pace) / 45, 0, 1) : Number(g.walking),
+        hand: contact ? { x: x + dir * (ext - 2), y } : null,
+        bow,
+      });
+    }
+    if (contact) {
+      for (let i = 0; i < 20; i++) {
+        const k = i / 20;
+        const x = mid + (k - 0.5) * (g.gap - 2 * ext);
+        box(
+          x,
+          y + sin(k * PI) * (g.offset > 0 ? g.offset * 0.21 : 0),
+          2,
+          1,
+          color,
+        );
+      }
+      glow(mid, y, 18, g.stable ? "#ffbb39" : color, 0.83);
+      if (g.stable) sparkle(mid, y, "#fffada", 4);
+      else {
+        const d = abs(g.offset) * 0.24;
+        sparkle(mid - d, y, color, 2);
+        sparkle(mid + d, y, color, 2);
+      }
+    }
+  }
+  function draw(p, g, t) {
+    if (g?.isUke) return echo(p, g, t);
+    const { oval, glow, sparkle, ctx, line } = p;
+    const phase = g?.phase,
+      travel = g?.travel || 0;
+    let player = g?.player ?? 268,
+      uke = g?.uke ?? 396;
+    let d = g?.dir ?? 1,
+      a = g?.turn ?? 0;
+    let v = clamp(a, 0, 1),
+      reach = sin(v * PI);
+    const moving =
+      phase === "approach" &&
+      g.age > 0.55 &&
+      !g.waitForFeet &&
+      g.speed > 0 &&
+      !(g.assisted && g.ready && g.gap <= Maai.tide.REACH);
+    const reset = phase === "return";
+    const meet =
+      phase === "turn" ||
+      phase === "lit" ||
+      phase === "finish" ||
+      (phase === "miss" && a > 0);
+    let y = 224,
+      uy = 222;
+    if (meet) {
+      y += round(9 * reach);
+      uy -= round(13 * reach);
+    }
+    let hand = null;
+    if (meet && a > 0.12 && a < 0.83) {
+      const x = player + (uke - player) * 0.5 - d * 8;
+      hand = { x, y: 169 + round(10 * reach - 5 * sin(v * PI * 2)) };
+      glow(hand.x, hand.y, 22, "#ffb941", 0.73);
+    }
+    for (let [x, z] of [
+      [player, y],
+      [uke, uy],
+    ]) {
+      oval(x, z, 36, 5, "#160d2475");
+      oval(x, z, 27, 3, "#140c206d");
+    }
+    let bow = phase === "finish" ? clamp(g.age * 2, 0, 1) : 0;
+    let turning = reset
+      ? 1
+      : v < 0.74
+        ? min(0.57, v * 1.1)
+        : 0.57 + clamp((v - 0.74) * 4.3, 0, 0.43);
+    if ((reset && g.age > 0.34) || phase === "finish") d *= -1;
+    body(p, {
+      x: uke,
+      y: uy,
+      dir: -d,
+      partner: true,
+      t,
+      walk: travel * 0.14,
+      reach: meet ? reach : moving ? 0.43 : 0,
+      hand,
+      step: moving || reset ? 1 : 0,
+      bow,
+    });
+    body(p, {
+      x: player,
+      y,
+      dir: g?.dir ?? 1,
+      partner: false,
+      t,
+      walk: (g?.distance || 0) * 0.14,
+      step: reset || g?.walking ? 1 : 0,
+      turn: turning,
+      reach,
+      hand,
+      bow,
+    });
+    if (hand) {
+      glow(hand.x, hand.y, 9, "#ffca48", 0.6);
+      sparkle(hand.x, hand.y, "#fffada", 2);
+    }
+  }
+  return { draw, body };
+})();
+</script>
+    <script>
+// src/ui.js
+"use strict";
+Maai.ui = (() => {
+  const { pens, surface, random } = Maai.pixel;
+  const ivory = "#ffefc8",
+    gold = "#ffd082",
+    red = "#f34c32",
+    ink = "#121023",
+    soft = "#dbc3ae";
+  // Five columns per capital, seven rows. Lowercase uses a five-pixel x-height.
+  const alphabet = {
+    A: "0e11111f111111",
+    B: "1e11111e11111e",
+    C: "0f10101010100f",
+    D: "1e11111111111e",
+    E: "1f10101e10101f",
+    F: "1f10101e101010",
+    G: "0f10101311110f",
+    H: "1111111f111111",
+    I: "07020202020207",
+    J: "0701010101110e",
+    K: "11121418141211",
+    L: "1010101010101f",
+    M: "111b1515111111",
+    N: "11191915131311",
+    O: "0e11111111110e",
+    P: "1e11111e101010",
+    Q: "0e11111115120d",
+    R: "1e11111e141211",
+    S: "0f10100e01011e",
+    T: "1f040404040404",
+    U: "1111111111110e",
+    V: "11111111110a04",
+    W: "1111111515150a",
+    X: "11110a040a1111",
+    Y: "11110a04040404",
+    Z: "1f01020408101f",
+    a: "00000e010f110f",
+    b: "1010161911111e",
+    c: "00000708080807",
+    d: "01010d1311110f",
+    e: "00000e111f100e",
+    f: "0304040e040404",
+    g: "00000f11110f010e",
+    h: "10101e11111111",
+    i: "01000101010101",
+    j: "0100030101010106",
+    k: "0808090a0c0a09",
+    l: "02020202020201",
+    m: "00001a15151515",
+    n: "00001e11111111",
+    o: "00000e1111110e",
+    p: "00001e11111e1010",
+    q: "00000f11110f0101",
+    r: "00000b0c080808",
+    s: "0000070806010e",
+    t: "04040e04040403",
+    u: "0000111111110f",
+    v: "00001111110a04",
+    w: "0000111115150a",
+    x: "0000110a040a11",
+    y: "00001111110f010e",
+    z: "00000f0102040f",
+    0: "0e11131519110e",
+    1: "02060202020207",
+    2: "0e11010204081f",
+    3: "1e01010e01011e",
+    4: "02060a121f0202",
+    5: "1f10101e01011e",
+    6: "0e10101e11110e",
+    7: "1f010204080808",
+    8: "0e11110e11110e",
+    9: "0e11110f01010e",
+    ".": "00000000000303",
+    ",": "0000000000030102",
+    "·": "00000003030000",
+    "/": "01010204081010",
+    "?": "0e110102040004",
+    "!": "01010101010001",
+    "¡": "01000101010101",
+    "+": "0004041f040400",
+    "-": "00000007000000",
+    "(": "01020404040201",
+    ")": "04020101010204",
+    " ": "00",
+    "…": "00000000000015",
+    "—": "0000001f000000",
+    "↑": "040e1515040404",
+    "↓": "04040415150e04",
+    "←": "0004081f080400",
+    "→": "0004021f020400",
+    "×": "0000110a040a11",
+  };
+  const glyphs = {};
+  for (let [char, hex] of Object.entries(alphabet)) {
+    const rows = hex.match(/../g).map((s) => parseInt(s, 16));
+    let w = char === " " ? 3 : Math.ceil(Math.log2(1 + Math.max(...rows)));
+    glyphs[char] = { w, rows, y: 0 };
+  }
+  for (let [base, accent] of Object.entries({
+    a: "á",
+    e: "é",
+    i: "í",
+    o: "ó",
+    u: "ú",
+    n: "ñ",
+    A: "Á",
+    E: "É",
+    I: "Í",
+    O: "Ó",
+    U: "Ú",
+    N: "Ñ",
+  })) {
+    const { w, rows } = glyphs[base],
+      pair = base.toUpperCase() === "N" ? [10, 20] : [2, 4];
+    glyphs[accent] = {
+      w: Math.max(w, 3),
+      y: base === base.toUpperCase() ? -3 : -1,
+      rows: [
+        ...pair,
+        0,
+        ...(base === base.toUpperCase()
+          ? rows
+          : base === "i"
+            ? [2, 2, 2, 2, 2]
+            : rows.slice(2)),
+      ],
+    };
+  }
+  function width(s, spacing = 1, bold = 0) {
+    return (
+      Array.from(String(s)).reduce(
+        (w, char) => w + (glyphs[char] || glyphs["?"]).w + spacing + bold,
+        0,
+      ) - spacing
+    );
+  }
+  const words = new Map();
+  function text(
+    p,
+    s,
+    x,
+    y,
+    color = ivory,
+    align = "left",
+    spacing = 1,
+    bold = 0,
+    scale = 1,
+  ) {
+    const key = [s, color, spacing, bold].join("|");
+    if (!words.has(key)) {
+      if (words.size > 360) words.clear();
+      let buf = surface(Math.max(width(s, spacing, bold), 1), 12),
+        pen = pens(buf.getContext("2d")),
+        xx = 0;
+      for (let char of String(s)) {
+        const g = glyphs[char] || glyphs["?"];
+        g.rows.forEach((v, j) => {
+          for (let i = 0; i < g.w; i++)
+            if (v & (1 << (g.w - 1 - i)))
+              pen.box(xx + i, 3 + g.y + j, 1 + bold, 1, color);
+        });
+        xx += g.w + spacing + bold;
+      }
+      words.set(key, buf);
+    }
+    const img = words.get(key),
+      w = img.width * scale;
+    p.ctx.drawImage(
+      img,
+      Math.round(x - (align === "center" ? w / 2 : align === "right" ? w : 0)),
+      Math.round(y - 3 * scale),
+      w,
+      12 * scale,
+    );
+  }
+  function diamond(p, x, y, c = gold, r = 3) {
+    p.poly(c, x - r, y, x, y - r, x + r, y, x, y + r + 1);
+  }
+  function icon(p, id, x, y, c = gold) {
+    const { box, line, poly, oval } = p;
+    if (id === "play") {
+      poly(c, x - 3, y - 5, x + 4, y, x - 3, y + 5);
+    }
+    if (id === "pause") {
+      box(x - 4, y - 5, 3, 11, c);
+      box(x + 2, y - 5, 3, 11, c);
+    }
+    if (id === "left" || id === "right") {
+      const d = id === "left" ? -1 : 1;
+      line(x - d * 3, y - 5, x + d * 2, y, c, 2);
+      line(x + d * 2, y, x - d * 3, y + 5, c, 2);
+    }
+    if (id === "back") {
+      line(x - 5, y, x + 6, y, c, 2);
+      line(x - 5, y, x - 1, y - 4, c, 2);
+      line(x - 5, y, x - 1, y + 4, c, 2);
+    }
+    if (id === "gate") {
+      box(x - 7, y - 5, 15, 2, c);
+      box(x - 8, y - 6, 2, 2, c);
+      box(x + 7, y - 6, 2, 2, c);
+      box(x - 6, y - 1, 13, 1, c);
+      box(x - 5, y - 3, 2, 9, c);
+      box(x + 4, y - 3, 2, 9, c);
+      box(x, y - 3, 1, 2, c);
+    }
+    if (id === "book") {
+      for (let d of [1, -1]) {
+        line(x, y - 4, x + d * 6, y - 5, c);
+        line(x, y + 5, x + d * 6, y + 4, c);
+        box(x + d * 6, y - 5, 1, 9, c);
+        box(x + d * 4, y - 2, d * -2, 1, c);
+        box(x + d * 4, y, d * -2, 1, c);
+      }
+      box(x, y - 4, 1, 10, c);
+    }
+    if (id === "gear") {
+      for (let i = 0; i < 8; i++) {
+        let a = (Math.PI * i) / 4;
+        box(x + Math.cos(a) * 5 - 1, y + Math.sin(a) * 5 - 1, 3, 3, c);
+      }
+      oval(x, y, 5, 5, c);
+      oval(x, y, 3, 3, ink);
+    }
+    if (id === "sound" || id === "mute") {
+      box(x - 6, y - 2, 4, 5, c);
+      poly(c, x - 3, y - 2, x, y - 5, x, y + 6, x - 3, y + 2);
+      if (id === "mute") {
+        line(x + 3, y - 2, x + 7, y + 2, c);
+        line(x + 3, y + 2, x + 7, y - 2, c);
+      } else {
+        box(x + 3, y - 2, 1, 5, c);
+        box(x + 6, y - 2, 1, 5, c);
+        line(x + 4, y - 4, x + 6, y - 2, c);
+        line(x + 4, y + 4, x + 6, y + 2, c);
+      }
+    }
+    if (id === "full")
+      for (let d of [-1, 1])
+        for (let f of [-1, 1]) {
+          box(x + d * 6, y + f * 5, -d * 4, -f * 2, c);
+          box(x + d * 6, y + f * 5, -2 * d, -f * 4, c);
+        }
+    if (id === "lock") {
+      box(x - 4, y - 1, 9, 7, c);
+      box(x - 3, y - 5, 7, 5, c);
+      box(x - 2, y - 4, 5, 3, ink);
+      box(x, y + 1, 1, 3, ink);
+    }
+    if (id === "crane") {
+      poly(
+        c,
+        x - 9,
+        y - 4,
+        x - 2,
+        y,
+        x + 2,
+        y - 6,
+        x + 1,
+        y,
+        x + 7,
+        y - 1,
+        x + 9,
+        y - 5,
+        x + 10,
+        y - 2,
+        x + 8,
+        y - 3,
+        x + 5,
+        y + 2,
+        x - 1,
+        y + 3,
+        x - 6,
+        y + 1,
+      );
+      line(x, y + 2, x - 4, y + 5, c);
+    }
+  }
+
+  let logo;
+  function title(p, x, y) {
+    if (!logo) {
+      logo = surface(218, 74);
+      const a = pens(logo.getContext("2d"));
+      const { ctx, poly, box, line } = a,
+        rand = random(1700);
+      function letters(c, ox, oy) {
+        ctx.save();
+        ctx.translate(ox, oy);
+        poly(
+          c,
+          0,
+          3,
+          17,
+          3,
+          32,
+          36,
+          47,
+          3,
+          61,
+          3,
+          60,
+          5,
+          55,
+          7,
+          56,
+          48,
+          62,
+          51,
+          62,
+          53,
+          39,
+          53,
+          39,
+          51,
+          45,
+          48,
+          45,
+          16,
+          28,
+          54,
+          26,
+          54,
+          10,
+          16,
+          10,
+          47,
+          17,
+          51,
+          17,
+          53,
+          -1,
+          53,
+          -1,
+          51,
+          5,
+          48,
+          6,
+          8,
+          0,
+          5,
+        );
+        for (let start of [62, 109]) {
+          ctx.save();
+          ctx.translate(start, 0);
+          poly(
+            c,
+            -2,
+            53,
+            -2,
+            51,
+            3,
+            48,
+            23,
+            2,
+            26,
+            1,
+            44,
+            47,
+            50,
+            51,
+            50,
+            53,
+            26,
+            53,
+            26,
+            51,
+            33,
+            48,
+            28,
+            35,
+            13,
+            35,
+            8,
+            48,
+            15,
+            51,
+            15,
+            53,
+          );
+          poly(c, 13, 35, 21, 14, 30, 35);
+          ctx.restore();
+        }
+        poly(
+          c,
+          158,
+          3,
+          182,
+          3,
+          182,
+          5,
+          175,
+          8,
+          175,
+          48,
+          182,
+          51,
+          182,
+          53,
+          158,
+          53,
+          158,
+          51,
+          165,
+          48,
+          165,
+          8,
+          158,
+          5,
+        );
+        ctx.restore();
+      }
+      // Cut the counterforms before adding the stamp.
+      function holes(dx, dy) {
+        ctx.globalCompositeOperation = "destination-out";
+        for (let x of [62, 109])
+          poly(
+            ink,
+            x + dx + 14,
+            dy + 32,
+            x + dx + 21,
+            dy + 15,
+            x + dx + 27,
+            dy + 32,
+          );
+        ctx.globalCompositeOperation = "source-over";
+      }
+      letters("#712c32", 5, 4);
+      holes(5, 4);
+      letters("#dc8f59", 5, 2);
+      holes(5, 2);
+      letters("#fff2cd", 5, 0);
+      holes(5, 0);
+      ctx.globalCompositeOperation = "source-atop";
+      for (let i = 0; i < 190; i++)
+        box(
+          rand(186),
+          rand(55),
+          rand(3, 1),
+          1,
+          i % 3 ? "#e7b77d52" : "#fff9e4",
+        );
+      ctx.globalCompositeOperation = "source-over";
+      // Carved 合気道 seal.
+      box(195, 5, 20, 47, "#ae3027");
+      box(196, 6, 18, 45, "#e64229");
+      box(197, 7, 16, 43, "#a92828");
+      box(198, 8, 14, 41, "#cd3629");
+      const c = "#ffe7ac";
+      let sx = 205;
+      line(sx, 10, sx - 6, 14, c);
+      line(sx, 10, sx + 5, 14, c);
+      box(sx - 3, 14, 7, 1, c);
+      box(sx - 4, 16, 9, 5, c);
+      box(sx - 3, 17, 7, 3, "#c5302a");
+      line(sx - 3, 22, sx - 6, 26, c);
+      box(sx - 4, 23, 10, 1, c);
+      box(sx - 3, 25, 8, 1, c);
+      box(sx - 5, 27, 10, 1, c);
+      line(sx + 4, 27, sx + 5, 33, c);
+      box(sx + 6, 32, 1, 2, c);
+      line(sx - 4, 29, sx + 2, 33, c);
+      line(sx + 2, 29, sx - 4, 34, c);
+      line(sx - 6, 36, sx - 4, 38, c);
+      line(sx, 35, sx + 1, 36, c);
+      line(sx + 4, 35, sx + 3, 36, c);
+      box(sx - 2, 37, 8, 1, c);
+      box(sx + 1, 38, 1, 2, c);
+      for (let k = 39; k < 45; k += 2) box(sx - 1, k, 6, 1, c);
+      box(sx - 1, 39, 1, 6, c);
+      box(sx + 4, 39, 1, 6, c);
+      box(sx - 1, 44, 6, 1, c);
+      box(sx - 6, 40, 3, 1, c);
+      box(sx - 4, 40, 1, 5, c);
+      line(sx - 6, 46, sx - 4, 44, c);
+      line(sx - 4, 44, sx - 1, 46, c);
+      box(sx - 1, 46, 7, 1, c);
+      const sw = width("ENTRE MAREAS", 3);
+      text(a, "ENTRE MAREAS", 109, 65, gold, "center", 3);
+      for (let d of [-1, 1]) {
+        let end = 109 + d * (sw * 0.5 + 11);
+        diamond(a, end, 68, gold, 2);
+        box(end + 6 * d, 68, 37 * d, 1, "#e7a25b");
+      }
+    }
+    p.ctx.drawImage(logo, x, y);
+  }
+  function brush(p, x, y, w, h, active = true) {
+    const { box, poly } = p;
+    let c = active ? "#ce3525" : "#22182d",
+      hi = active ? "#ff8141" : "#865555";
+    poly(
+      c,
+      x - 3,
+      y + 3,
+      x + w - 5,
+      y,
+      x + w + 2,
+      y + 2,
+      x + w - 2,
+      y + 6,
+      x + w,
+      y + h - 3,
+      x + w - 5,
+      y + h,
+      x,
+      y + h - 1,
+      x + 1,
+      y + h - 6,
+    );
+    box(x + 1, y + 3, w - 4, h - 6, active ? "#de4429" : "#2c2034");
+    box(x + 3, y + 1, w - 5, 1, hi);
+    box(x - 4, y + h - 2, w - 5, 1, active ? "#f05e29" : "#71414c");
+    box(x - 1, y + h, w * 0.34, 1, c);
+    box(x + w - 4, y + 1, 9, 1, c);
+    box(x - 5, y + 5, 2, 3, c);
+  }
+  return {
+    ivory,
+    gold,
+    red,
+    ink,
+    soft,
+    text,
+    width,
+    diamond,
+    icon,
+    title,
+    brush,
+  };
+})();
+</script>
+    <script>
+// src/game.js
+"use strict";
+Maai.game = (() => {
+  const { Tide, chapters } = Maai.tide;
+  const SAVE = "maai.sea.1";
+  const pages = [
+    {
+      head: "Ma-ai",
+      sub: "La distancia cambia",
+      body: [
+        "Llevas la chaqueta blanca y el lazo rojo.",
+        "Camina hasta el aro de luz y mira a tu pareja.",
+        "Acércate y el encuentro llegará antes.",
+        "Retrocede y tendrás algo más de tiempo.",
+      ],
+      tip: "Usa ← y → o las teclas A y D para caminar.",
+    },
+    {
+      head: "Irimi",
+      sub: "Tomar la iniciativa",
+      body: [
+        "Entra hacia el lugar donde vais a coincidir.",
+        "Si aún estás lejos, las manos no se encuentran.",
+        "Si esperas de más, falta sitio para girar.",
+        "Hay varias formas de entrar en Aikido.",
+      ],
+      tip: "Cerca de tu pareja, mantén pulsado Espacio.",
+    },
+    {
+      head: "Tenkan",
+      sub: "Girar con la pareja",
+      body: [
+        "Mientras mantienes la entrada, observa el giro.",
+        "Suelta cuando ambos miréis al mismo lado.",
+        "Si tu pareja acelera, el giro será más breve.",
+        "El juego representa una variante del pivote.",
+      ],
+      tip: "Mira los hombros y la dirección de las manos.",
+    },
+    {
+      head: "Zanshin",
+      sub: "Seguir presente",
+      body: [
+        "Un farol se enciende por cada encuentro.",
+        "Al separaros, prepara el siguiente desde el",
+        "otro extremo del muelle. Tu pareja puede",
+        "cambiar de ritmo o detenerse un instante.",
+      ],
+      tip: "Una grulla premia un encuentro muy preciso.",
+    },
+    {
+      head: "Uke y tori",
+      sub: "La práctica compartida",
+      body: [
+        "Uke inicia el acercamiento. Tú respondes como",
+        "tori en los tres capítulos de la bahía.",
+        "En El eco los papeles se invierten.",
+        "En el dojo practicamos desde ambos lados.",
+      ],
+      tip: "El juego no sustituye la práctica supervisada.",
+    },
+    {
+      head: "El eco",
+      sub: "Práctica de uke",
+      body: [
+        "Tú inicias el encuentro. Mantén la luz entre",
+        "las manos dando pasos cortos con tu pareja.",
+        "Si te acercas demasiado, cede espacio.",
+        "Si se aleja, acompaña su desplazamiento.",
+      ],
+      tip: "Cinco tramos. Usa solo las flechas para moverte.",
+    },
+  ];
+  function progress() {
+    return {
+      cleared: 0,
+      cranes: [0, 0, 0],
+      chains: [0, 0, 0],
+      echo: 0,
+      mirror: false,
+      sound: true,
+      guide: true,
+      slow: false,
+      calm: false,
+    };
+  }
+  function load(storage) {
+    let data = progress();
+    try {
+      const raw = JSON.parse(storage.getItem(SAVE));
+      if (!raw) return data;
+      if (
+        Number.isInteger(raw.echo) &&
+        raw.echo >= 0 &&
+        raw.echo <= Maai.echo.paths.length
+      )
+        data.echo = raw.echo;
+      for (let k of ["sound", "guide", "slow", "calm", "mirror"])
+        if (typeof raw[k] === "boolean") data[k] = raw[k];
+      if (
+        Number.isInteger(raw.cleared) &&
+        raw.cleared >= 0 &&
+        raw.cleared <= chapters.length
+      )
+        data.cleared = raw.cleared;
+      for (let k of ["cranes", "chains"])
+        for (let i = 0; i < chapters.length; i++) {
+          let v = raw[k]?.[i];
+          if (Number.isInteger(v) && v >= 0 && v <= chapters[i].steps.length)
+            data[k][i] = v;
+        }
+    } catch {}
+    return data;
+  }
+  class Game {
+    constructor(storage, audio = () => {}) {
+      this.storage = storage;
+      this.play = audio;
+      this.data = load(storage);
+      this.screen = "home";
+      this.previous = "home";
+      this.selected = 0;
+      this.clock = 0;
+      this.wind = 0;
+      this.level = null;
+      this.recording = new Maai.replay.Recorder();
+      this.page = 0;
+      this.controls = new Map();
+      this.hover = "";
+      this.writable = !!storage;
+    }
+    save() {
+      try {
+        this.storage.setItem(SAVE, JSON.stringify(this.data));
+        this.writable = true;
+      } catch {
+        this.writable = false;
+      }
+    }
+    sound(event) {
+      if (this.data.sound) this.play(event, this.level?.done || 0);
+    }
+    get items() {
+      const d = this.data;
+      switch (this.screen) {
+        case "home":
+          return [
+            [
+              "start",
+              d.cleared === 0
+                ? "Comenzar"
+                : d.cleared === chapters.length
+                  ? "Jugar de nuevo"
+                  : "Continuar",
+              "play",
+            ],
+            ["chapters", "Capítulos", "gate"],
+            ["echo", "El eco · Uke", "crane"],
+            ["book", "Cuaderno", "book"],
+            ["options", "Ajustes", "gear"],
+          ];
+        case "chapters":
+          return [
+            ...chapters.map((c, i) => [
+              "chapter" + i,
+              c.name,
+              i > d.cleared ? "lock" : "play",
+              i > d.cleared,
+            ]),
+            ["back", "Volver", "back"],
+          ];
+        case "paused":
+          return [
+            ["resume", "Seguir", "play"],
+            ...(this.canReview ? [["watch", "Ver jugada", "play"]] : []),
+            [
+              "retry",
+              this.level.isUke ? "Reiniciar práctica" : "Reiniciar capítulo",
+            ],
+            ["book", "Cuaderno", "book"],
+            ["options", "Ajustes", "gear"],
+            ["home", "Portada", "back"],
+          ];
+        case "options":
+          return [
+            ["sound", "Sonido", d.sound ? "Sí" : "No"],
+            ["guide", "Ayuda visual", d.guide ? "Sí" : "No"],
+            ["slow", "Ritmo", d.slow ? "Lento" : "Normal"],
+            ["calm", "Movimiento", d.calm ? "Reducido" : "Normal"],
+            ["back", "Volver", "back"],
+          ];
+        case "book":
+          return [
+            ["prev", "Anterior", "left"],
+            ["next", "Siguiente", "right"],
+            ["back", "Volver", "back"],
+          ];
+        case "result":
+          if (this.level.isUke)
+            return [
+              ["echo", "Cambiar de lado", "play"],
+              ["retry", "Repetir"],
+              ["home", "Portada", "back"],
+            ];
+          return [
+            [
+              this.level.index < chapters.length - 1 ? "continue" : "home",
+              this.level.index < chapters.length - 1
+                ? "Siguiente capítulo"
+                : "Portada",
+              "play",
+            ],
+            ["retry", "Repetir"],
+            ["chapters", "Capítulos", "gate"],
+          ];
+        case "review":
+          return [
+            ["toggle", "Pausa o reproducción"],
+            ["back", "Volver"],
+          ];
+        default:
+          return [];
+      }
+    }
+    go(screen, selected = 0) {
+      this.controls.clear();
+      this.hover = "";
+      this.screen = screen;
+      this.selected = selected;
+    }
+    start(index) {
+      if (
+        !Number.isInteger(index) ||
+        index < 0 ||
+        index >= chapters.length ||
+        index > this.data.cleared
+      )
+        return;
+      this.level = new Tide(index, this.data);
+      this.newRecording();
+      this.go("play");
+      this.sound("bell");
+    }
+    echo(side = this.data.mirror ? -1 : 1) {
+      this.level = new Maai.echo.Echo(this.data, side);
+      this.newRecording();
+      this.go("play");
+      this.sound("bell");
+    }
+    newRecording() {
+      this.recording = new Maai.replay.Recorder();
+      this.recording.record(this.level, 0);
+    }
+    get canReview() {
+      return !!this.recording.last;
+    }
+    choose(step) {
+      const rows = this.items;
+      if (!rows.length) return;
+      do {
+        this.selected = (this.selected + step + rows.length) % rows.length;
+      } while (rows[this.selected][3]);
+      this.sound("move");
+    }
+    get axis() {
+      const keys = [...this.controls.values()];
+      return Number(keys.includes("right")) - Number(keys.includes("left"));
+    }
+    get holding() {
+      return [...this.controls.values()].includes("action");
+    }
+    down(key, id) {
+      if (this.screen !== "play" || this.controls.has(key)) return;
+      const held = this.holding;
+      this.controls.set(key, id);
+      if (id === "action" && !held) {
+        this.level.press();
+        this.recording.record(this.level, 0);
+      }
+    }
+    up(key) {
+      const action = this.controls.get(key) === "action";
+      this.controls.delete(key);
+      if (this.screen === "play" && action && !this.holding) {
+        this.level.release();
+        this.recording.record(this.level, 0);
+      }
+    }
+    pause() {
+      if (this.screen === "play") {
+        this.go("paused");
+        this.sound("move");
+      }
+    }
+    activate(id) {
+      const d = this.data,
+        g = this.level;
+      if (!id) return;
+      if (id === "pause") return this.pause();
+      if (
+        id === "watch" &&
+        this.canReview &&
+        ["play", "paused", "result"].includes(this.screen)
+      ) {
+        this.review = new Maai.replay.Replay(this.recording.last);
+        this.origin = [this.screen, this.selected];
+        this.go("review");
+        this.sound("select");
+        return;
+      }
+      if (this.screen === "review") {
+        if (id === "back" || id === "watch") {
+          this.go(...this.origin);
+          this.review = null;
+        } else if (id === "toggle") this.review.toggle();
+        else if (id === "left" || id === "right")
+          this.review.step(id === "left" ? -1 : 1);
+        else if (id === "sound") {
+          d.sound = !d.sound;
+          this.save();
+          this.play(d.sound ? "unmute" : "mute");
+        }
+        return;
+      }
+      if (id === "back") {
+        if (this.screen === "play") return this.pause();
+        if (this.screen === "paused") return this.activate("resume");
+        if (this.screen === "home") return;
+        if (["book", "options"].includes(this.screen))
+          this.go(this.previous, this.lastSelection);
+        else this.go("home");
+      } else if (["slow", "calm", "sound", "guide"].includes(id)) {
+        d[id] = !d[id];
+        this.save();
+        if (g) {
+          g.slow = d.slow;
+          g.guide = d.guide;
+          if (!g.guide) g.waitForFeet = false;
+        }
+        if (id === "sound") this.play(d.sound ? "unmute" : "mute");
+      } else if (id === "echo") return this.echo();
+      else if (id === "start") return this.start(d.cleared % chapters.length);
+      else if (id === "chapters")
+        this.go("chapters", Math.min(d.cleared, chapters.length - 1));
+      else if (id.startsWith("chapter")) return this.start(Number(id.slice(7)));
+      else if (id === "home") {
+        this.level = null;
+        this.go("home");
+      } else if (id === "retry")
+        return g.isUke ? this.echo(g.dir) : this.start(g.index);
+      else if (id === "continue") return this.start(g.index + 1);
+      else if (id === "resume") {
+        // A paused held entry waits for a new press, never a phantom release.
+        this.go("play");
+      } else if (id === "book" || id === "options") {
+        this.previous = this.screen;
+        this.lastSelection = this.selected;
+        this.page = 0;
+        this.go(id, id === "book" ? 1 : 0);
+      } else if (id === "prev" || id === "next")
+        this.page =
+          (this.page + (id === "prev" ? -1 : 1) + pages.length) % pages.length;
+      this.sound("select");
+    }
+    tick(dt) {
+      this.clock += dt;
+      if (this.screen === "review") {
+        this.review.tick(dt);
+        return;
+      }
+      if (
+        this.screen !== "paused" &&
+        !(
+          this.previous === "paused" &&
+          ["options", "book"].includes(this.screen)
+        )
+      )
+        this.wind += dt * (this.data.calm ? 0.1 : 1);
+      if (this.screen !== "play") return;
+      const g = this.level;
+      if (g.phase === "turn" && !this.holding) return;
+      const ready = g.ready,
+        aligned = g.aligned;
+      while (dt > 1e-9) {
+        const step = Math.min(1 / 120, dt);
+        g.tick(step, this.axis);
+        this.recording.record(g, step);
+        dt -= step;
+      }
+      if (g.brighter) {
+        if (!ready && g.ready && g.phase === "approach") this.sound("near");
+        if (!aligned && g.aligned && g.phase === "turn") this.sound("align");
+      }
+      for (const event of g.events.splice(0)) {
+        if (event === "lit") this.sound(g.perfect ? "crane" : "lit");
+        if (event === "turn" || event === "miss") this.sound(event);
+        if (event === "follow") this.sound("near");
+      }
+      if (g.finished) {
+        const i = g.index,
+          d = this.data;
+        if (g.isUke) {
+          d.echo = Math.max(d.echo, g.cranes);
+          d.mirror = g.dir > 0;
+        } else {
+          d.cleared = Math.max(d.cleared, i + 1);
+          d.cranes[i] = Math.max(d.cranes[i], g.cranes);
+          d.chains[i] = Math.max(d.chains[i], g.longest);
+        }
+        this.save();
+        this.go("result");
+        this.sound("final");
+      }
+    }
+  }
+  return { Game, pages, SAVE };
+})();
+</script>
+    <script>
+// src/paint.js
+"use strict";
+Maai.paint = (() => {
+  const {
+    ivory,
+    gold,
+    ink,
+    soft,
+    red,
+    text,
+    width,
+    diamond,
+    icon,
+    title,
+    brush,
+  } = Maai.ui;
+  const { chapters, clamp, messages } = Maai.tide;
+  const { pages } = Maai.game;
+  const { sin, cos, PI, round, max, abs } = Math;
+  const mint = "#98f3cb";
+  function failure(g) {
+    return (g.isUke ? Maai.echo.errors : messages)[g.error];
+  }
+  function prompt(g, held) {
+    if (g.isUke) {
+      const arrow = (direction) => (direction < 0 ? "←" : "→");
+      if (g.phase === "invite")
+        return "Eres uke. Acércate con la flecha " + arrow(g.dir);
+      if (g.phase === "follow") {
+        if (!g.stable) {
+          const d = Math.sign(g.offset) * g.dir;
+          return (
+            (g.offset > 0 ? "Recupera el contacto" : "Deja más espacio") +
+            (g.guide ? "  " + arrow(d) : ".")
+          );
+        }
+        if (g.age < 0.61 && g.done === 0)
+          return "¡Contacto! Ahora sigue a tu pareja.";
+        return "Mantén la luz entre las manos.";
+      }
+    }
+    const on = g.brighter;
+    if (g.phase === "turn") {
+      if (!held) return "Vuelve a mantener Espacio para seguir.";
+      if (g.aligned && on) return "¡Suelta!  Ya miráis al mismo lado.";
+      return on ? "Mantén y acompaña el giro." : "Suelta al completar el giro.";
+    }
+    if (g.phase === "approach") {
+      if (!g.placed)
+        return g.player > g.pool
+          ? "←  Camina hasta el aro de luz."
+          : "Camina hasta el aro de luz.  →";
+      if (on && g.ready) return "Mantén Espacio para entrar.";
+      if (g.assisted && g.done === 0 && g.index === 0)
+        return "Vas de blanco. Espera a que se acerque.";
+      if (!g.speed) return "Ha frenado. Observa sus pies.";
+      if (g.index === 0 && g.done === 2)
+        return "Ahora sin pausa. Entra cuando se acerque.";
+      return on ? "Deja que se acerque." : "Elige el momento de entrar.";
+    }
+    if (g.phase === "lit")
+      return g.perfect ? "¡Una grulla de luz!" : "Farol encendido";
+    if (g.phase === "return") return "Cambio de lado";
+    return "";
+  }
+  function draw(p, app) {
+    const { box, poly, grad, line, glow, ctx, oval, sparkle } = p;
+    const {
+      screen,
+      level: g,
+      data,
+      clock: t,
+      wind,
+      items,
+      selected,
+      hover,
+    } = app;
+    const buttons = [];
+    const hit = (id, x, y, w, h) => buttons.push({ id, x, y, w, h });
+    function tile(id, img, x, y, selected = false, r = 12) {
+      const active = selected || id === hover;
+      box(
+        x - r + 1,
+        y - r,
+        r * 2 - 2,
+        r * 2 + 1,
+        active ? "#ad3629" : "#140f24d9",
+      );
+      box(x - r, y - r + 2, r * 2, r * 2 - 3, active ? "#be3626" : "#19142af0");
+      box(x - r + 2, y + r - 1, r * 2 - 4, 1, active ? gold : "#a6735a");
+      icon(p, img, x, y, active ? ivory : gold);
+      hit(id, x - r, y - r, 2 * r, 2 * r + 1);
+    }
+    function music(x, y) {
+      tile("sound", data.sound ? "sound" : "mute", x, y);
+    }
+    function keys(x, y, key, label) {
+      let w = width(key) + 10;
+      box(x, y, w, 14, "#110f20d9");
+      for (let i of [0, 13]) box(x + 1, y + i, w - 2, 1, "#ae8269");
+      for (let i of [0, w - 1]) box(x + i, y + 1, 1, 12, "#ae8269");
+      text(p, key, x + w / 2, y + 4, gold, "center");
+      text(p, label, x + w + 6, y + 4, soft);
+    }
+    function row(index, x, y, w, h = 24) {
+      let [id, label, mark, locked] = items[index],
+        active = index === selected;
+      if (!locked) hit(id, x - 2, y, w + 4, h);
+      if (active) brush(p, x, y, w, h);
+      const cy = y + h / 2;
+      if (mark) icon(p, mark, x + 15, cy, locked ? "#85687a" : gold);
+      else diamond(p, x + 15, cy, active ? gold : "#866064", 2);
+      const color = locked ? "#a18992" : ivory;
+      const caption = label.toUpperCase();
+      const spacing = width(caption, 2, 1) > w - 43 ? 1 : 2;
+      text(p, caption, x + 29, cy - 3, color, "left", spacing, 1);
+      if (active) icon(p, "right", x + w - 13 + sin(t * 4), cy, ivory);
+    }
+    function panel(head, sub, top = 30, bottom = 258, w = 314) {
+      const x = 256 - w / 2,
+        h = bottom - top;
+      box(0, 0, 512, 288, "#120d237e");
+      box(x - 3, top + 2, w + 6, h, "#100c20d5");
+      box(x, top, w, h, "#181327f5");
+      for (let d of [0, 1]) {
+        let y = d ? bottom : top;
+        box(x, y, w, 1, "#a5654c");
+        box(x + 9, y + 3 * (d ? -1 : 1), w - 18, 1, "#593343");
+        for (let r of [x, x + w]) diamond(p, r, y, gold, 3);
+      }
+      text(p, head.toUpperCase(), 256, top + 19, ivory, "center", 1, 0, 2);
+      if (sub) text(p, sub, 256, top + 43, gold, "center", 1);
+    }
+    if (screen === "review") {
+      const replay = app.review,
+        f = replay.current;
+      const [tip, good] = Maai.replay.read(f);
+      const actorTime = replay.cursor / Maai.replay.RATE;
+      Maai.bay.draw(p, f.light, actorTime, f.done);
+      box(0, 0, 512, 288, "#1915323b");
+      grad(0, 0, 512, 50, ["#100d23ef", "#161221aa", "#100d2300"]);
+      text(p, "REPETICIÓN", 17, 15, ivory, "left", 1, 1);
+      text(p, "Cámara lenta", 111, 15, gold);
+      text(p, "Esc  Volver", 490, 15, soft, "right");
+      const w = width(tip) + 30,
+        c = good ? mint : gold;
+      box(256 - w / 2, 47, w, 27, "#171225ed");
+      box(256 - w / 2, 47, w, 1, c);
+      text(p, tip, 256, 57, c, "center");
+      // Mark the measured range on the boards, anchored to the body at that instant.
+      if (f.phase !== "turn") {
+        const x = f.isUke ? f.target : f.pool;
+        const r = f.isUke ? 13 : g.chapter.radius;
+        oval(x, 224, r, 6, "#ffcf756d");
+        line(x - r, 231, x + r, 231, gold, 2);
+        if (!f.isUke) {
+          const center = f.player + f.dir * Maai.tide.REACH;
+          const margin = g.chapter.margin;
+          line(center - margin, 230, center + margin, 230, mint, 2);
+          for (let a of [-1, 1])
+            line(center + a * margin, 226, center + a * margin, 232, mint);
+          diamond(p, f.uke, 236, f.near ? mint : red, 3);
+        }
+        diamond(
+          p,
+          f.player,
+          236,
+          (f.isUke ? f.stable : f.placed) ? gold : red,
+          3,
+        );
+      }
+      Maai.actors.draw(p, f, actorTime);
+      box(0, 247, 512, 41, "#131123f7");
+      tile("back", "back", 32, 268);
+      tile("left", "left", 80, 268);
+      tile("toggle", replay.running ? "pause" : "play", 110, 268);
+      tile("right", "right", 140, 268);
+      const x = 172,
+        y = 269,
+        len = 309;
+      text(
+        p,
+        f.isUke ? "CONTACTO" : f.phase === "turn" ? "GIRO" : "ENTRADA",
+        x,
+        253,
+        soft,
+        "left",
+        1,
+      );
+      for (let i = 0; i < replay.frames.length; i++) {
+        const frame = replay.frames[i];
+        const ok = Maai.replay.read(frame)[1];
+        const a = x + (len * i) / replay.frames.length;
+        box(
+          a,
+          y - 2,
+          Math.ceil(len / replay.frames.length) + 1,
+          ok ? 5 : 3,
+          ok ? mint : "#896468",
+        );
+        if (i > 0 && frame.phase !== replay.frames[i - 1].phase)
+          box(a, y - 6, 1, 13, ivory);
+      }
+      diamond(p, x + len * replay.progress, y, gold, 5);
+      hit("seek", x - 3, 252, len + 6, 32);
+      return buttons;
+    }
+    const inGame =
+      g &&
+      (["play", "paused", "result"].includes(screen) ||
+        (["book", "options"].includes(screen) && app.previous === "paused"));
+    Maai.bay.draw(
+      p,
+      inGame ? g.light : 0,
+      wind,
+      inGame
+        ? g.isUke
+          ? g.done
+          : g.done +
+            chapters.slice(0, g.index).reduce((a, c) => a + c.steps.length, 0)
+        : data.cleared * 4,
+    );
+    if (screen === "play") {
+      grad(0, 0, 512, 58, ["#100d23ef", "#1a13289a", "#21132800"]);
+      grad(0, 236, 512, 52, ["#10102300", "#121123eb", "#100d20"]);
+      if (g.isUke && g.assist && ["invite", "follow"].includes(g.phase)) {
+        const x = g.target;
+        const c = g.stable ? mint : gold;
+        glow(x, 226, 28, "#ffc450", 0.44);
+        for (let i = 0; i < 40; i++) {
+          const a = (i * PI) / 20;
+          box(x + cos(a) * 13, 224 + sin(a) * 6, 2, 1, c);
+        }
+        diamond(p, x, 236, c, 3);
+      }
+      if (
+        !g.isUke &&
+        (["approach", "miss"].includes(g.phase) || g.phase === "turn")
+      ) {
+        const x = g.pool,
+          r = g.chapter.radius + 4;
+        const c = g.placed
+          ? g.ready && g.brighter
+            ? mint
+            : "#fff4ad"
+          : "#ffd072";
+        glow(x, 220, r * 1.65, "#ffc450", 0.36);
+        oval(x, 224, r + 4, 7, "#ffb94535");
+        for (let i = 0; i < 60; i++) {
+          let a = (PI * i) / 30;
+          box(x + r * cos(a), 224 + sin(a) * 6, 3, 1, c);
+        }
+        for (let k = 0; k < 8; k++) {
+          let v = (k / 8 + wind * 0.55) % 1;
+          box(x + sin(k * 7.7) * r, 220 - v * 15, 1, 2, c);
+        }
+        diamond(p, x, 236, c, 3);
+        if (g.phase === "approach" && !g.placed) {
+          const d = g.player < x ? 1 : -1;
+          const x1 = g.player + d * 27;
+          for (let j = 0; j < 3; j++) {
+            const a = x1 + j * d * 8 + d * sin(t * 6) * 2;
+            if ((x - a) * d > 7)
+              icon(p, d > 0 ? "right" : "left", a, 223, gold);
+          }
+        }
+      }
+      if (!g.isUke && (g.phase === "turn" || g.phase === "lit")) {
+        const c = g.entry + g.dir * 16;
+        const a = g.phase === "lit" ? 1 : g.turn;
+        const fade = ctx.globalAlpha;
+        ctx.globalAlpha = g.phase === "lit" ? max(0, 1 - g.age * 2) : 0.93;
+        for (let i = 0; i < 58; i++) {
+          const angle = 2 * PI * (a - 0.55 + i * 0.01);
+          box(
+            c + g.dir * cos(angle) * 54,
+            223 + sin(angle) * 10,
+            i < 22 ? 1 : 3,
+            i < 39 ? 1 : 2,
+            i < 28 ? "#ff8b38" : i < 44 ? gold : ivory,
+          );
+        }
+        ctx.globalAlpha = fade;
+      }
+    }
+    Maai.actors.draw(p, inGame ? g : null, wind);
+    Maai.bay.leaves(p, wind);
+    if (screen === "home") {
+      grad(
+        0,
+        0,
+        295,
+        288,
+        ["#100d22ec", "#150e26da", "#190e27ab", "#180e2500"],
+        true,
+      );
+      title(p, 27, 42);
+      for (let i = 0; i < items.length; i++) row(i, 46, 127 + 25 * i, 151, 23);
+      keys(35, 262, "↑ ↓", "Elegir");
+      keys(114, 262, "Enter", "Confirmar");
+      music(app.fullscreen ? 463 : 492, 20);
+      if (app.fullscreen) tile("full", "full", 492, 20);
+    } else if (screen === "play") {
+      text(
+        p,
+        g.isUke ? "UKE" : "0" + (g.index + 1),
+        12,
+        16,
+        gold,
+        "left",
+        1,
+        1,
+      );
+      diamond(p, 39, 19, gold, 2);
+      text(p, g.chapter.name.toUpperCase(), 49, 16, ivory, "left", 1, 1);
+      for (let i = 0; i < g.total; i++) {
+        let x = 256 + (i - (g.total - 1) * 0.5) * 17;
+        if (i < g.done) Maai.bay.lantern(p, x, 19, 0.57);
+        else {
+          box(x - 3, 12, 7, 14, "#e1ab76");
+          oval(x, 19, 5, 6, "#dfa275");
+          oval(x, 19, 4, 5, "#352136");
+          if (i === g.done) box(x, 18, 1, 3, gold);
+        }
+      }
+      icon(p, "crane", 399, 19, ivory);
+      text(p, "× " + g.cranes, 414, 16, ivory);
+      music(462, 19);
+      tile("pause", "pause", 492, 19);
+      if (g.phase === "approach" || g.phase === "invite") {
+        let x = g.player;
+        poly(ink, x - 6, 130, x + 6, 130, x, 138);
+        poly("#ff5133", x - 4, 131, x + 4, 131, x, 136);
+        if (g.done === 0 && (g.index === 0 || g.isUke) && g.guide) {
+          box(x - 12, 115, 24, 13, ink);
+          text(p, "TÚ", x, 118, ivory, "center", 1, 1);
+        }
+        if (g.ready && g.brighter) {
+          const hx = (g.player + g.uke) * 0.5;
+          glow(hx, 170, 22, "#ffbe3f", 0.78);
+          sparkle(hx, 170, "#fffada", 6);
+        }
+      }
+      if (g.phase === "lit") {
+        let x = g.entry + g.age * 10 * g.dir,
+          y = 158 - g.age * 53;
+        glow(x, y, 30, "#ffbc50", 0.65);
+        if (g.perfect) icon(p, "crane", x, y, ivory);
+        else Maai.bay.lantern(p, x, y, 0.75);
+        for (let i = 0; i < 20; i++)
+          sparkle(x + sin(i * 2.7) * g.age * 41, y + ((i * 7) % 39), gold, 1);
+      }
+      let message = prompt(g, app.holding);
+      if (g.phase === "miss") {
+        const [title, tip] = failure(g);
+        const w = width(tip) + 30;
+        box(256 - w / 2, 47, w, 44, "#191226f5");
+        box(256 - w / 2, 47, w, 1, red);
+        text(p, title.toUpperCase(), 256, 56, "#ffab72", "center", 2, 1);
+        text(p, tip, 256, 74, ivory, "center");
+      } else if (message) {
+        const w = width(message) + 34;
+        box(256 - w / 2, 48, w, 24, "#171225ed");
+        diamond(p, 256 - w / 2 + 8, 60, gold, 2);
+        diamond(p, 256 + w / 2 - 8, 60, gold, 2);
+        text(p, message, 256, 57, g.phase === "lit" ? gold : ivory, "center");
+      }
+      const inactive = g.phase === "lit" || g.phase === "return";
+      if (inactive) ctx.globalAlpha = 0.54;
+      if (g.isUke && g.phase !== "miss") {
+        tile("left", "left", 79, 266, app.axis === -1, 18);
+        tile("right", "right", 433, 266, app.axis === 1, 18);
+        text(p, "←   PASOS CORTOS   →", 256, 263, ivory, "center", 2, 1);
+        ctx.globalAlpha = 1;
+        return buttons;
+      }
+      if (g.phase === "miss" && app.canReview) {
+        brush(p, 46, 252, 131, 28, hover === "watch");
+        keys(56, 259, "R", "Ver jugada");
+        hit("watch", 40, 247, 144, 41);
+      } else {
+        tile("left", "left", 61, 266, app.axis === -1, 16);
+        tile("right", "right", 101, 266, app.axis === 1, 16);
+        text(p, "Caminar", 128, 263, soft);
+      }
+      const emphasis =
+        g.phase === "miss" || g.phase === "turn" || (g.ready && g.brighter);
+      const action =
+        g.phase === "miss"
+          ? "REINTENTAR"
+          : g.phase === "turn"
+            ? !app.holding
+              ? "SEGUIR"
+              : !g.brighter
+                ? "GIRO"
+                : g.aligned && g.brighter
+                  ? "SOLTAR"
+                  : "MANTÉN"
+            : "ENTRAR";
+      brush(p, 292, 252, 174, 28, emphasis || hover === "action");
+      keys(302, 259, "Espacio", "");
+      text(p, action, 407, 263, ivory, "center", 1, 1);
+      hit("action", 284, 247, 194, 41);
+      ctx.globalAlpha = 1;
+    } else if (screen === "chapters") {
+      panel("Capítulos", "Récord de grullas por capítulo", 22, 267);
+      for (let i = 0; i < chapters.length; i++) {
+        const y = 86 + i * 40;
+        row(i, 128, y, 191, 26);
+        const c = chapters[i];
+        let unlocked = i <= data.cleared;
+        if (unlocked) {
+          icon(p, "crane", 350, y + 13, ivory);
+          text(p, data.cranes[i] + "/" + c.steps.length, 369, y + 10, gold);
+        }
+      }
+      row(3, 176, 224, 160);
+    } else if (screen === "paused") {
+      panel(
+        "Pausa",
+        g.chapter.name + "  ·  " + g.done + " / " + g.total + " faroles",
+      );
+      items.forEach((_, i) => row(i, 155, 87 + i * 27, 202));
+    } else if (screen === "options") {
+      panel("Ajustes", "Se aplican al momento", 21, 269);
+      items.slice(0, -1).forEach(([id, label, value], i) => {
+        let y = 83 + 29 * i;
+        if (selected === i) brush(p, 140, y, 232, 24);
+        text(p, label, 153, y + 9, ivory, "left", 1, 1);
+        text(p, value, 359, y + 9, gold, "right", 1, 1);
+        hit(id, 140, y, 232, 24);
+      });
+      text(
+        p,
+        [
+          "Música y efectos · tecla M",
+          "Pistas y pausas para aprender el giro.",
+          "El ritmo lento da más tiempo para actuar.",
+          "Reduce el movimiento del paisaje.",
+          "",
+        ][selected],
+        256,
+        207,
+        soft,
+        "center",
+      );
+      row(4, 176, 226, 160);
+    } else if (screen === "book") {
+      const page = pages[app.page];
+      panel(page.head, page.sub, 21, 266, 356);
+      page.body.forEach((s, i) =>
+        text(p, s, 256, 93 + 16 * i, ivory, "center"),
+      );
+      box(110, 159, 292, 1, "#8e5147");
+      text(p, page.tip, 256, 173, gold, "center");
+      text(
+        p,
+        "CUADERNO    " + (app.page + 1) + " / " + pages.length,
+        256,
+        204,
+        soft,
+        "center",
+        2,
+      );
+      tile("prev", "left", 119, 207, selected === 0, 15);
+      tile("next", "right", 393, 207, selected === 1, 15);
+      row(2, 178, 225, 156);
+    } else if (screen === "result") {
+      const last = g.index === chapters.length - 1;
+      const note = g.isUke
+        ? "Uke  ·  Récord de grullas " + data.echo + " / " + g.total
+        : [
+            "La distancia cambia con cada paso.",
+            "Entrar también es tomar la iniciativa.",
+            "La última luz ya flota en la bahía.",
+          ][g.index];
+      panel(last ? "Entre mareas" : g.chapter.name, note, 23, 267, 340);
+      for (let i = 0; i < g.total; i++)
+        Maai.bay.lantern(
+          p,
+          256 + (i - (g.total - 1) / 2) * 23,
+          98 + sin(wind * 2 + i) * 1.5,
+          0.75,
+        );
+      text(
+        p,
+        g.cranes +
+          " grullas  ·  Mejor racha " +
+          g.longest +
+          "  ·  Fallos " +
+          g.errors,
+        256,
+        122,
+        ivory,
+        "center",
+      );
+      items.forEach((_, i) => row(i, 152, 145 + i * 29, 208));
+      text(
+        p,
+        app.writable
+          ? "Progreso guardado en este dispositivo"
+          : "Progreso disponible solo en esta sesión",
+        256,
+        240,
+        soft,
+        "center",
+      );
+    }
+    return buttons;
+  }
+  return { draw, prompt, failure };
+})();
+</script>
+    <script>
+// src/sound.js
+"use strict";
+Maai.instrument = function () {
+  let audio,
+    bus,
+    buffer,
+    beat = 0,
+    next = 0;
+  const tune = [
+    0,
+    7,
+    9,
+    14,
+    12,
+    9,
+    7,
+    null,
+    -3,
+    4,
+    7,
+    9,
+    16,
+    null,
+    14,
+    12,
+    0,
+    9,
+    7,
+    4,
+    2,
+    7,
+    4,
+    null,
+    -5,
+    2,
+    4,
+    7,
+    9,
+    4,
+    2,
+    null,
+  ];
+  const frequency = (note) => 220 * 2 ** (note / 12);
+  function note(
+    pitch,
+    amp,
+    duration,
+    delay = 0,
+    mode = "sine",
+    attack = 0.009,
+  ) {
+    const start = audio.currentTime + delay;
+    const o = audio.createOscillator(),
+      gain = audio.createGain();
+    o.type = mode;
+    o.frequency.value = frequency(pitch);
+    o.connect(gain);
+    gain.connect(bus);
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.exponentialRampToValueAtTime(amp, start + attack);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+    o.start(start);
+    o.stop(start + duration + 0.01);
+  }
+  function pluck(pitch, volume = 1, delay = 0) {
+    note(pitch, 0.118 * volume, 1.9, delay, "triangle");
+    note(pitch + 12, 0.043 * volume, 0.8, delay);
+    note(pitch + 19.08, 0.018 * volume, 0.36, delay);
+  }
+  function surf(volume, freq, length, attack) {
+    const noise = audio.createBufferSource(),
+      filter = audio.createBiquadFilter(),
+      gain = audio.createGain();
+    noise.buffer = buffer;
+    filter.type = "bandpass";
+    filter.frequency.value = freq;
+    filter.Q.value = 0.74;
+    const t = audio.currentTime;
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.linearRampToValueAtTime(volume, t + attack);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + length);
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(bus);
+    noise.start(t);
+    noise.stop(t + length);
+  }
+  function start(enabled) {
+    if (!enabled) return;
+    try {
+      if (!audio) {
+        const Synth = globalThis.AudioContext || globalThis.webkitAudioContext;
+        if (!Synth) return;
+        audio = new Synth();
+        bus = audio.createGain();
+        bus.gain.value = 0.62;
+        bus.connect(audio.destination);
+        buffer = audio.createBuffer(1, audio.sampleRate * 5, audio.sampleRate);
+        const samples = buffer.getChannelData(0);
+        for (let i = 0; i < samples.length; i++)
+          samples[i] = Math.random() * 2 - 1;
+      }
+      if (audio.state === "suspended") audio.resume().catch(() => {});
+    } catch {
+      audio = null;
+    }
+  }
+  function play(id, count) {
+    if (!audio) return;
+    switch (id) {
+      case "mute":
+      case "unmute":
+        bus.gain.setTargetAtTime(
+          id === "mute" ? 0 : 0.62,
+          audio.currentTime,
+          0.015,
+        );
+        break;
+      case "move":
+        pluck(12, 0.38);
+        break;
+      case "select":
+        pluck(7, 0.6);
+        pluck(14, 0.48, 0.07);
+        break;
+      case "bell":
+        note(0, 0.35, 3.8);
+        note(19.09, 0.12, 2.4);
+        note(24.1, 0.07, 1.3);
+        break;
+      case "near":
+        note(14, 0.09, 0.38);
+        break;
+      case "align":
+        note(21, 0.12, 0.43);
+        break;
+      case "turn":
+        surf(0.24, 630, 0.87, 0.15);
+        note(-12, 0.14, 0.53);
+        break;
+      case "miss":
+        surf(0.12, 128, 0.5, 0.03);
+        note(-17, 0.17, 0.46);
+        note(-24, 0.11, 0.46, 0.1);
+        break;
+      case "lit":
+      case "crane": {
+        const n = [0, 2, 4, 7, 9, 12][(count - 1) % 6];
+        pluck(n);
+        pluck(n + 7, 0.8, 0.085);
+        note(n + 12, 0.125, 1.65, 0.16);
+        if (id === "crane") note(n + 24, 0.076, 1.8, 0.26);
+        break;
+      }
+      case "final":
+        [-12, 0, 7, 9, 14, 19, 24].forEach((n, i) => pluck(n, 1, i * 0.13));
+        break;
+    }
+  }
+  function music(data, playing) {
+    if (
+      !audio ||
+      audio.state !== "running" ||
+      !data.sound ||
+      audio.currentTime < next
+    )
+      return;
+    next = audio.currentTime + (playing ? 0.82 : 1.04);
+    const k = beat % tune.length;
+    if (k % 4 === 0) {
+      note(tune[k] - 12, 0.059, 3.6, 0.01, "sine", 0.26);
+      surf(0.064, 440, 4.3, 0.75);
+    }
+    if (tune[k] !== null) pluck(tune[k], playing ? 0.21 : 0.35);
+    beat++;
+  }
+  return { start, play, music };
+};
+</script>
+    <script>
+// src/main.js
+"use strict";
+(() => {
+  const canvas = document.getElementById("bay");
+  const status = document.getElementById("status");
+  const p = Maai.pixel.pens(canvas.getContext("2d", { alpha: false }));
+  const sounds = Maai.instrument();
+  let storage;
+  try {
+    storage = window.localStorage;
+  } catch {}
+  const app = new Maai.game.Game(storage, sounds.play);
+  const stage = canvas.parentElement;
+  app.fullscreen = !!(document.fullscreenEnabled && stage.requestFullscreen);
+  const map = {
+    ArrowLeft: "left",
+    KeyA: "left",
+    ArrowRight: "right",
+    KeyD: "right",
+    Space: "action",
+  };
+  let regions = [],
+    then,
+    announce = "",
+    lastScreen;
+  function redraw() {
+    regions = Maai.paint.draw(p, app);
+    const level = app.level;
+    let label =
+      app.screen === "play"
+        ? level.error
+          ? Maai.paint.failure(level).join(". ")
+          : Maai.paint.prompt(level, app.holding)
+        : app.items[app.selected]?.[1];
+    if (app.screen === "book")
+      label = Maai.game.pages[app.page].body.join(" ") + " " + label;
+    if (app.screen === "review")
+      label = "Repetición. " + Maai.replay.read(app.review.current)[0];
+    if (label !== announce) {
+      status.textContent = label;
+      announce = label;
+    }
+    if (lastScreen !== app.screen) {
+      canvas.style.cursor = "default";
+      lastScreen = app.screen;
+    }
+  }
+  function frame(now) {
+    const dt = then === undefined ? 0 : Math.min(0.1, (now - then) / 1000);
+    then = now;
+    app.tick(dt);
+    if (!document.hidden) sounds.music(app.data, app.screen === "play");
+    redraw();
+    requestAnimationFrame(frame);
+  }
+  function full() {
+    if (!app.fullscreen) return;
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    else stage.requestFullscreen().catch(() => {});
+  }
+  function activate(id) {
+    sounds.start(app.data.sound || id === "sound");
+    if (id === "full") full();
+    else app.activate(id);
+    redraw();
+  }
+  window.addEventListener("keydown", (event) => {
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    const code = event.code;
+    if (
+      !map[code] &&
+      ![
+        "ArrowUp",
+        "ArrowDown",
+        "KeyW",
+        "KeyS",
+        "KeyM",
+        "KeyP",
+        "Enter",
+        "NumpadEnter",
+        "Escape",
+        "KeyF",
+        "KeyR",
+      ].includes(code)
+    )
+      return;
+    event.preventDefault();
+    if (event.repeat) return;
+    sounds.start(app.data.sound || code === "KeyM");
+    if (code === "KeyM") return activate("sound");
+    if (code === "KeyF") return full();
+    if (code === "Escape") return activate("back");
+    if (code === "KeyR") return activate("watch");
+    if (app.screen === "review") {
+      if (map[code] === "left" || map[code] === "right")
+        return activate(map[code]);
+      if (["Space", "Enter", "NumpadEnter", "KeyP"].includes(code))
+        return activate("toggle");
+      return;
+    }
+    if (code === "KeyP" && ["play", "paused"].includes(app.screen))
+      return activate(app.screen === "play" ? "pause" : "resume");
+    if (app.screen === "play") {
+      if (map[code]) app.down(code, map[code]);
+      return;
+    }
+    const side = map[code];
+    if (app.screen === "book" && (side === "left" || side === "right"))
+      return activate(side === "left" ? "prev" : "next");
+    if (["ArrowUp", "KeyW", "ArrowLeft", "KeyA"].includes(code)) app.choose(-1);
+    else if (["ArrowDown", "KeyS", "ArrowRight", "KeyD"].includes(code))
+      app.choose(1);
+    else if (["Enter", "NumpadEnter", "Space"].includes(code))
+      activate(app.items[app.selected]?.[0]);
+    redraw();
+  });
+  window.addEventListener("keyup", (event) => app.up(event.code));
+  function region(event) {
+    const rect = canvas.getBoundingClientRect();
+    const x = ((event.clientX - rect.left) * 512) / rect.width,
+      y = ((event.clientY - rect.top) * 288) / rect.height;
+    return regions.find(
+      (b) => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h,
+    )?.id;
+  }
+  let scrubbing = null;
+  function scrub(event) {
+    const rect = canvas.getBoundingClientRect();
+    const x = ((event.clientX - rect.left) * 512) / rect.width;
+    app.review.seek((x - 172) / 309);
+  }
+  canvas.addEventListener("pointermove", (event) => {
+    if (scrubbing === event.pointerId && app.screen === "review")
+      return scrub(event);
+    if (event.pointerType === "touch") return;
+    const id = region(event);
+    canvas.style.cursor = id ? "pointer" : "default";
+    app.hover = id;
+    const index = app.items.findIndex((r) => r[0] === id);
+    if (index >= 0 && app.selected !== index) {
+      app.selected = index;
+      app.sound("move");
+    }
+  });
+  canvas.addEventListener("pointerleave", () => {
+    app.hover = "";
+  });
+  canvas.addEventListener("contextmenu", (event) => event.preventDefault());
+  canvas.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    canvas.focus({ preventScroll: true });
+    const id = region(event);
+    if (!id) return;
+    if (id === "seek") {
+      canvas.setPointerCapture(event.pointerId);
+      scrubbing = event.pointerId;
+      return scrub(event);
+    }
+    if (app.screen === "play" && ["left", "right", "action"].includes(id)) {
+      canvas.setPointerCapture(event.pointerId);
+      sounds.start(app.data.sound);
+      app.down("p" + event.pointerId, id);
+    } else {
+      const index = app.items.findIndex((r) => r[0] === id);
+      if (index >= 0) app.selected = index;
+      activate(id);
+    }
+  });
+  canvas.addEventListener("pointerup", (event) =>
+    app.up("p" + event.pointerId),
+  );
+  function cancel(event) {
+    if (scrubbing === event.pointerId) scrubbing = null;
+    if (app.controls.has("p" + event.pointerId)) app.pause();
+  }
+  canvas.addEventListener("pointercancel", cancel);
+  canvas.addEventListener("lostpointercapture", cancel);
+  function blur() {
+    app.pause();
+    then = undefined;
+    redraw();
+  }
+  window.addEventListener("blur", blur);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) blur();
+  });
+  redraw();
+  requestAnimationFrame(frame);
+})();
+</script>
+  </body>
+</html>

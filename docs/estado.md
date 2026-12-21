@@ -5,7 +5,8 @@ Abrir `index.html`. Una campaña de tres capítulos con 15 encuentros y una prá
 ## Verificación
 
 - Pasan 27 pruebas de reglas, campaña, pausa, repetición y persistencia con Node 24. En El eco se ensayaron cinco intervalos de decisión, dos orientaciones y ambos ritmos. Se ajustó el inicio de la conexión al área visible y se suavizó la penalización cuando el jugador ya está corrigiendo. También se completaron los cinco tramos en Canvas y se inició la repetición desde el otro lado.
-- La opción **Ver jugada** guarda cinco segundos como máximo. Reproduce los pasos, el intervalo de entrada y el instante de soltar a media velocidad. Si la persona se detiene mucho tiempo en una pausa guiada, los últimos fotogramas pueden mostrar solo esa espera. El eco y la campaña comparten los controles de revisión.
+- La opción **Ver jugada** guarda cinco segundos como máximo. Reproduce los pasos, el intervalo de entrada y el instante de soltar a media velocidad. Las pausas guiadas largas se acortan para conservar la entrada en la repetición. El eco y la campaña comparten los controles de revisión.
+- La edición de un archivo `MAAI.html` se genera con `node scripts/pack.cjs`. Pasaron la verificación de igualdad con las fuentes y la integración con `--standalone`.
 - Se ejecutaron los scripts en el orden de index.html, con Canvas 2D real en Node, un entorno simulado de eventos y reloj controlado. Se completó La orilla y se llegó a El viento. Se revisaron fotogramas de las escenas, el contacto, el giro, el error, la portada, el cuaderno, los ajustes y el final del capítulo.
 - El entorno de esta sesión no permite servir HTTP local ni abrir archivos locales en el navegador integrado. Faltan una partida en navegador real, una prueba de escucha y una prueba en móvil físico. Las pruebas sintéticas no acreditan el aprendizaje ni la diversión.
 

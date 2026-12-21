@@ -40,9 +40,16 @@ const runtime = vm.createContext({
   },
   requestAnimationFrame: (cb) => (frame = cb),
 });
-const source = fs.readFileSync("index.html", "utf8");
-for (const [, file] of source.matchAll(/<script src="([^"]+)"/g))
-  vm.runInContext(fs.readFileSync(file, "utf8"), runtime, { filename: file });
+const filename = process.argv.includes("--standalone")
+  ? "MAAI.html"
+  : "index.html";
+const source = fs.readFileSync(filename, "utf8");
+for (const [, file, inline] of source.matchAll(
+  /<script(?: src="([^"]+)")?>([\s\S]*?)<\/script>/g,
+))
+  vm.runInContext(file ? fs.readFileSync(file, "utf8") : inline, runtime, {
+    filename: file || filename,
+  });
 const tick = (n = 1, delta = 50) => {
   for (let i = 0; i < n; i++) frame((time += delta));
 };

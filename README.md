@@ -1,10 +1,12 @@
 # MAAI · Entre mareas
 
+![Pantalla de título. Dos aikidokas esperan en un muelle al atardecer](docs/portada.png)
+
 Un pequeño juego de Aikido en pixel art. Dos practicantes encienden los faroles de una bahía al coordinar la entrada y el giro. Tres capítulos, de la puesta de sol a la noche.
 
 ## Jugar
 
-Abre **[index.html](index.html)** en un navegador de escritorio desde una copia completa del repositorio. Si usas la descarga ZIP de GitHub, descomprímela antes. No hace falta instalar nada ni conectarse a internet. En móvil se recomienda la orientación horizontal.
+Descarga **[MAAI.html](MAAI.html)** y ábrelo en el navegador. El archivo incluye todo el juego. Desde una copia completa del repositorio también puedes abrir [index.html](index.html). No hace falta instalar nada ni conectarse a internet. En móvil se recomienda la orientación horizontal.
 
 1. Elige **Comenzar**. Llevas la chaqueta blanca y el lazo rojo.
 2. Pisa el aro de luz. Cuando tu pareja esté cerca, mantén pulsado **Espacio**.
@@ -34,4 +36,4 @@ Se guardan capítulos completados, mejores marcas y ajustes en el navegador cuan
 
 Lee [AGENTS.md](AGENTS.md), el [estado](docs/estado.md), la [visión](docs/vision.md), las [fuentes de Aikido](docs/aikido.md) y la [dirección artística](docs/arte.md).
 
-Con Node 24, ejecuta `node --test --test-isolation=none tests/*.test.cjs`. La prueba de integración opcional `node tests/canvas.cjs` necesita `@napi-rs/canvas` en la ruta de módulos. No es una dependencia del juego.
+Con Node 24, ejecuta `node --test --test-isolation=none tests/*.test.cjs`. Para actualizar la edición de un solo archivo tras editar las fuentes, ejecuta `node scripts/pack.cjs`. Consulta la [arquitectura y las pruebas](docs/arquitectura.md).
