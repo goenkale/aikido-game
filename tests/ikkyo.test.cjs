@@ -27,6 +27,11 @@ test("Ikkyo preserves bone lengths, clears the mat and has continuous joints eve
     const points = [];
     for (const a of [t, u]) {
       near(gap(a.hip, a.chest), 51);
+      assert(
+        a.legs.some((l) => l.lift === 0 || l.knee[1] <= 10) ||
+          a.arms.some((b) => b.palm[1] <= 5),
+        "no contact with the mat at " + f,
+      );
       assert(a.head[1] >= 10 && a.hip[1] >= 10, "torso at " + f);
       points.push(a.hip, a.head);
       for (const { shoulder, elbow, wrist, palm } of a.arms) {
@@ -58,7 +63,7 @@ test("The grip changes hands without losing both contacts, then releases", () =>
       if (f <= 50)
         near(gap(add(t.arms[1 - i].wrist, [0, 4, 0]), target.palm), 0);
       if (f >= 49) near(gap(t.arms[i].palm, target.wrist), Math.sqrt(29));
-      if (f >= 67) near(gap(t.arms[1 - i].palm, target.elbow), Math.sqrt(29));
+      if (f >= 67) near(gap(t.arms[1 - i].palm, target.elbow), 11);
     }
     const { t, u } = pose(212, mirror);
     assert(gap(t.arms[i].palm, u.arms[i].wrist) > 25);

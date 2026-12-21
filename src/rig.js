@@ -129,10 +129,18 @@ Maai.rig = (() => {
     );
     return { ankle, toe, yaw, tilt, lift };
   }
-  function arm(actor, i, palm, pole, grip = 0) {
+  function arm(actor, i, palm, pole, grip = 0, brace = 0, ahead) {
     const shoulder = actor.shoulders[i];
-    const elbow = bend(shoulder, palm, pole, 32, 34);
-    const wrist = lerp(elbow, palm, 27 / 34);
+    let elbow = bend(shoulder, palm, pole, 32, 34);
+    let wrist = lerp(elbow, palm, 27 / 34);
+    if (brace > 0) {
+      // As the support hand plants, flex at the wrist, not through the mat.
+      const palmAxis = unit(
+        lerp(unit(sub(palm, wrist)), add(ahead, up, -0.32), brace),
+      );
+      wrist = add(palm, palmAxis, -7);
+      elbow = bend(shoulder, wrist, pole, 32, 27);
+    }
     return (actor.arms[i] = { shoulder, elbow, wrist, palm, grip });
   }
   // Reflect every joint, swapping the anatomical sides. Reflecting the
