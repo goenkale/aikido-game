@@ -1,6 +1,6 @@
 # Estado · 21 de diciembre de 2026
 
-**MAAI · Entre mareas** incorpora un laboratorio de revisión en la rama `codex/ikkyo-omote` de [goenkale/aikido-game](https://github.com/goenkale/aikido-game), a partir de `4ad2b44` de `main`. [MAAI.html](../MAAI.html) es el juego completo en un archivo. [index.html](../index.html) carga las mismas fuentes sin empaquetar. Leer primero [AGENTS.md](../AGENTS.md). Para jugar, ver la [guía](../README.md). Para reconstruir y probar, seguir [arquitectura](arquitectura.md).
+**MAAI · Entre mareas** incorpora un [laboratorio experimental](https://goenkale.github.io/aikido-game/#ikkyo) en la rama `main` de [goenkale/aikido-game](https://github.com/goenkale/aikido-game), a partir de `4ad2b44` de `main`. [MAAI.html](../MAAI.html) es el juego completo en un archivo. [index.html](../index.html) carga las mismas fuentes sin empaquetar. Leer primero [AGENTS.md](../AGENTS.md). Para jugar, ver la [guía](../README.md). Para reconstruir y probar, seguir [arquitectura](arquitectura.md).
 
 ## Qué se puede jugar
 
@@ -71,4 +71,4 @@ La próxima revisión debe recoger las observaciones del instructor y ajustar es
 | 5ddd206 | Etiquetas de contacto, medida de entrada y pruebas de navegador |
 | ba57e34 | Generador de vídeo para revisión |
 
-Para continuar, comparar la rama del laboratorio con la última versión de `main` y conservar las correcciones de ambas. Volver a generar `MAAI.html` y el vídeo de revisión al cambiar la coreografía.
+Para continuar, recoger las correcciones del instructor sobre la versión publicada. Volver a generar `MAAI.html` y el vídeo de revisión al cambiar la coreografía.

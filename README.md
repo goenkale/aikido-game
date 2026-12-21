@@ -12,7 +12,7 @@ Puedes comenzar por la campaña, entrar en cualquiera de las tres prácticas de 
 
 ### Laboratorio · Katatedori Ikkyo Omote
 
-Pulsa **IKKYO OMOTE · LAB** en la esquina inferior derecha de la portada. Con el teclado, desde la primera opción pulsa **↑** e **Intro**. Añadir `#ikkyo` al abrir el juego lleva directamente al visor.
+Abre el [laboratorio experimental](https://goenkale.github.io/aikido-game/#ikkyo) o pulsa **IKKYO OMOTE · LAB** en la esquina inferior derecha de la portada. Con el teclado, desde la primera opción pulsa **↑** e **Intro**. Añadir `#ikkyo` al abrir el juego lleva directamente al visor.
 
 ![Tori de blanco y uke de azul en el fotograma 75 del laboratorio](docs/ikkyo.png)
 
