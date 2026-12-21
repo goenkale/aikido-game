@@ -1800,7 +1800,61 @@ Maai.actors = (() => {
   function sleeve(p, x, y, tx, ty, col, far) {
     const { box, poly, line } = p;
     const [low, mid, high, edge] = col;
-    // Solve a two-link arm, then hang cloth from the elbow.
+    // At rest the cuff runs horizontally across the hanging wrist.
+    if (ty - y > 15 && abs(tx - x) < 14) {
+      poly(
+        ink,
+        x - 6,
+        y + 3,
+        x - 3,
+        y - 5,
+        x + 4,
+        y - 5,
+        x + 6,
+        y + 6,
+        tx + 5,
+        ty - 3,
+        tx - 6,
+        ty - 3,
+      );
+      poly(
+        far ? low : mid,
+        x - 5,
+        y + 2,
+        x - 3,
+        y - 4,
+        x + 3,
+        y - 4,
+        x + 5,
+        y + 6,
+        tx + 4,
+        ty - 4,
+        tx - 5,
+        ty - 4,
+      );
+      poly(
+        far ? mid : high,
+        x - 4,
+        y,
+        x - 2,
+        y - 4,
+        x + 2,
+        y - 4,
+        x + 3,
+        y + 5,
+        tx + 2,
+        ty - 5,
+        tx - 3,
+        ty - 5,
+      );
+      line(x - 4, y + 11, x + 1, y + 13, low);
+      line(tx - 4, ty - 6, tx + 3, ty - 6, far ? mid : edge);
+      box(tx - 2, ty - 4, 6, 9, ink);
+      box(tx - 1, ty - 4, 4, 8, far ? darkSkin : skin);
+      box(tx + 2, ty - 4, 1, 6, far ? skin : warm);
+      return;
+    }
+    // Lift the forearm and let the cloth hang from the elbow.
     let reach = Math.hypot(tx - x, ty - y);
     const elbow = clamp(13 - reach * 0.29, 0, 9);
     const ex = round((x + tx) * 0.5 - 2),
@@ -1881,6 +1935,7 @@ Maai.actors = (() => {
     box(tx + 3, ty - 4, 1, 3, warm);
   }
 
+  let headBuffer;
   function body(
     p,
     {
@@ -1894,6 +1949,7 @@ Maai.actors = (() => {
       reach = 0,
       hand = null,
       bow = 0,
+      rest = 0,
       step = 0,
     },
   ) {
@@ -1907,20 +1963,25 @@ Maai.actors = (() => {
     ctx.save();
     ctx.translate(round(x), round(y));
     ctx.scale(facing, 1);
-    const spread = round(17 - 6 * back + stride * 7 + 4 * reach);
-    const waist = round(-36 + abs(stride) * 2 + reach * 2 + back * 2);
-    const neck = round(waist - 24 + bob + bow * 4);
-    const lean = round(2 + reach * 5 + bow * 11 + step * 2);
-    hakama(p, waist, spread, stride, lean, partner);
+    const spread = round(17 - 6 * back + stride * 7 + 4 * reach - 10 * rest);
+    const waist = round(
+      -36 + abs(stride) * 2 + reach * 2 + back * 2 - rest * 2,
+    );
+    const neck = round(waist - 24 + bob + bow * 6);
+    const lean = round(2 + reach * 5 + bow * 12 + step * 2);
+    hakama(p, waist, spread, stride, min(5, lean), partner);
     const nearHand = hand
       ? [round((hand.x - x) * facing), round(hand.y - y)]
-      : [round(19 + lean + reach * 8), round(neck + 7 + bob + 3 * step)];
+      : [
+          round(19 + lean + reach * 8 - rest * 23),
+          round(neck + 7 + bob + 3 * step + rest * 25),
+        ];
     sleeve(
       p,
       lean + 6,
       neck + 6,
-      round(25 + lean + 6 * reach - 21 * back),
-      round(neck + 2 + bob + step * 4 + 9 * back),
+      round(25 + lean + 6 * reach - 21 * back - rest * 18),
+      round(neck + 2 + bob + step * 4 + 9 * back + rest * 30),
       outfit,
       true,
     );
@@ -2027,7 +2088,17 @@ Maai.actors = (() => {
     line(6, waist, 2, waist + 8, ink, 2);
     line(7, waist, 12, waist + 6, ink, 2);
     box(-8, waist - 3, 5, 1, low);
-    face(p, partner, lean + 1, neck - 8, t, back, round(bow * 2));
+    if (bow > 0.01) {
+      headBuffer ??= Maai.pixel.surface(48, 32);
+      const pen = Maai.pixel.pens(headBuffer.getContext("2d"));
+      pen.ctx.clearRect(0, 0, 48, 32);
+      face(pen, partner, 33, 16, t, 0, 0);
+      ctx.save();
+      ctx.translate(lean + 1, neck);
+      ctx.rotate(0.67 * bow);
+      ctx.drawImage(headBuffer, -33, -24);
+      ctx.restore();
+    } else face(p, partner, lean + 1, neck - 8, t, back, 0);
     sleeve(p, lean - 6, neck + 6, nearHand[0], nearHand[1], outfit, false);
     ctx.restore();
   }
@@ -2137,6 +2208,7 @@ Maai.actors = (() => {
       hand,
       step: moving || reset ? 1 : 0,
       bow,
+      rest: g?.resting || 0,
     });
     body(p, {
       x: player,
@@ -2150,6 +2222,7 @@ Maai.actors = (() => {
       reach,
       hand,
       bow,
+      rest: g?.resting || 0,
     });
     if (hand) {
       glow(hand.x, hand.y, 9, "#ffca48", 0.6);
@@ -2891,6 +2964,8 @@ Maai.game = (() => {
             ["next", "Siguiente", "right"],
             ["back", "Volver", "back"],
           ];
+        case "farewell":
+          return [["summary", "Ver resultado"]];
         case "result":
           if (this.level.isUke)
             return [
@@ -2992,6 +3067,10 @@ Maai.game = (() => {
       const d = this.data,
         g = this.level;
       if (!id) return;
+      if (this.screen === "farewell" && (id === "summary" || id === "back")) {
+        this.go("result");
+        return;
+      }
       if (id === "pause") return this.pause();
       if (
         id === "watch" &&
@@ -3072,6 +3151,11 @@ Maai.game = (() => {
         )
       )
         this.wind += dt * (this.data.calm ? 0.1 : 1);
+      if (this.screen === "farewell") {
+        this.finale += dt;
+        if (this.finale >= 7.5) this.go("result");
+        return;
+      }
       if (this.screen !== "play") return;
       const g = this.level;
       if (g.phase === "turn" && !this.holding) return;
@@ -3104,7 +3188,8 @@ Maai.game = (() => {
           d.chains[i] = Math.max(d.chains[i], g.longest);
         }
         this.save();
-        this.go("result");
+        this.finale = 0;
+        this.go(!g.isUke && i === chapters.length - 1 ? "farewell" : "result");
         this.sound("final");
       }
     }
@@ -3133,6 +3218,48 @@ Maai.paint = (() => {
   const { pages } = Maai.game;
   const { sin, cos, PI, round, max, abs } = Math;
   const mint = "#98f3cb";
+  function farewell(p, app) {
+    const { ctx, grad, glow, poly, line, sparkle } = p;
+    const { wind, data, finale: t, level: g } = app;
+    Maai.bay.draw(p, g.light, wind, 15);
+    // The pair separate and bow as the paper cranes rise.
+    const spread = Maai.tide.ease(clamp(t / 1.1, 0, 1));
+    const bow = sin(PI * clamp((t - 1.1) / 2.3, 0, 1));
+    const pose = Object.create(g);
+    pose.player = g.player + (202 - g.player) * spread;
+    pose.uke = g.uke + (310 - g.uke) * spread;
+    pose.age = bow * 0.5;
+    pose.resting = spread;
+    const cranes = 2 + data.cranes.reduce((sum, n) => sum + n, 0);
+    for (let i = 0; i < cranes; i++) {
+      const u = clamp((t - 0.18 * i - 0.7) / 5, 0, 1);
+      if (u <= 0 || u >= 1) continue;
+      const left = i % 2 === 0;
+      const x =
+        (left ? 72 : 420) + (left ? 240 : -70) * u + sin(i * 7.04 + u * 5) * 32;
+      const y = 172 - (110 + (i % 5) * 11) * u + cos(i * 13.85 + u * 6) * 12;
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, u * 7, (1 - u) * 7);
+      glow(x, y, 16, "#ffe282", 0.66);
+      ctx.translate(round(x), round(y));
+      ctx.scale(left ? 1 : -1, 1);
+      const flap = round(sin((data.calm ? 0.4 : 4.7) * t + i) * 5);
+      poly("#ceb5aa", -3, 1, -7, -4 + flap, 1, 1, 4, 0, 0, 3);
+      poly(ivory, -8, -2, -2, 0, 6, -1, 2, 2, -1, 3);
+      poly("#fff9d6", -1, 1, -3, -5 + flap, 4, 1);
+      line(4, 0, 7, -4, ivory);
+      line(7, -4, 9, -3, gold);
+      sparkle(-10, -2, gold, 1);
+      ctx.restore();
+    }
+    Maai.actors.draw(p, pose, wind);
+    Maai.bay.leaves(p, wind);
+    grad(0, 236, 512, 52, ["#12112300", "#121123ef", "#0e0e21"]);
+    ctx.globalAlpha = clamp(t - 0.35, 0, 1);
+    text(p, "Gracias por practicar conmigo.", 256, 253, ivory, "center", 1, 1);
+    text(p, "Ver resultado  →", 491, 272, gold, "right");
+    ctx.globalAlpha = 1;
+  }
   function failure(g) {
     return (g.isUke ? Maai.echo.errors : messages)[g.error];
   }
@@ -3246,6 +3373,11 @@ Maai.paint = (() => {
       text(p, head.toUpperCase(), 256, top + 19, ivory, "center", 1, 0, 2);
       if (sub) text(p, sub, 256, top + 43, gold, "center", 1);
     }
+    if (screen === "farewell") {
+      farewell(p, app);
+      hit("summary", 0, 0, 512, 288);
+      return buttons;
+    }
     if (screen === "review") {
       const replay = app.review,
         f = replay.current;
@@ -3353,7 +3485,7 @@ Maai.paint = (() => {
         (["approach", "miss"].includes(g.phase) || g.phase === "turn")
       ) {
         const x = g.pool,
-          r = g.chapter.radius + 4;
+          r = g.chapter.radius;
         const c = g.placed
           ? g.ready && g.brighter
             ? mint
@@ -3440,6 +3572,17 @@ Maai.paint = (() => {
       }
       icon(p, "crane", 399, 19, ivory);
       text(p, "× " + g.cranes, 414, 16, ivory);
+      if (
+        g.guide &&
+        g.done === 0 &&
+        g.retries === 0 &&
+        ((g.phase === "approach" && !g.ready) || g.phase === "invite")
+      ) {
+        const objective = "Encended juntos " + g.total + " faroles";
+        const labelWidth = width(objective) + 14;
+        box(256 - labelWidth / 2, 30, labelWidth, 13, "#160f24df");
+        text(p, objective, 256, 33, gold, "center");
+      }
       music(462, 19);
       tile("pause", "pause", 492, 19);
       if (g.phase === "approach" || g.phase === "invite") {

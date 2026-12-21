@@ -38,6 +38,11 @@ test("Complete the campaign without jumping over any transition and reload each 
     const g = a.level;
     assert.equal(g.index, i);
     for (let j = 0; j < g.total; j++) visit(a);
+    if (i === 2) {
+      assert.equal(a.screen, "farewell");
+      assert.equal(new Game(store).data.cleared, 3);
+      a.tick(7.6);
+    }
     assert.equal(a.screen, "result");
     let restored = new Game(store);
     assert.equal(restored.data.cleared, i + 1);

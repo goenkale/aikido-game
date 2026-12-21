@@ -182,8 +182,62 @@ assert(store.size);
 key("Enter");
 label(/Camina/);
 shot("wind");
-key("KeyP");
-key("ArrowUp");
+// For the last two chapters, determine when to enter and release from each
+// figure's rendered hakama. No access to simulation state or guide timings.
+function positions() {
+  const rgba = canvas.getContext("2d").getImageData(0, 164, 512, 77).data;
+  const sums = [0, 0],
+    counts = [0, 0];
+  for (let i = 0; i < rgba.length; i += 4) {
+    const color = (rgba[i] << 16) + (rgba[i + 1] << 8) + rgba[i + 2];
+    let who;
+    if (color === 0x30304a || color === 0x504661) who = 0;
+    else if (color === 0x20384b || color === 0x375464) who = 1;
+    else continue;
+    sums[who] += (i / 4) % 512;
+    counts[who]++;
+  }
+  assert(counts[0] && counts[1], "Both figures must remain visible");
+  return sums.map((x, i) => x / counts[i]);
+}
+function cross(direction) {
+  const keyName = direction === 1 ? "ArrowRight" : "ArrowLeft";
+  down(keyName);
+  for (let i = 0; i < 35 && /Camina/.test(status.textContent); i++) tick();
+  tick(3);
+  up(keyName);
+  for (let i = 0; i < 120; i++) {
+    const [white, teal] = positions();
+    if (Math.abs(teal - white) < 95) break;
+    tick();
+  }
+  down("Space");
+  tick(6);
+  for (let i = 0; i < 30; i++) {
+    const [white, teal] = positions();
+    if ((white - teal) * direction > 59) break;
+    tick();
+  }
+  up("Space");
+  tick();
+  label(/encendido|grulla/);
+}
+for (const n of [5, 6]) {
+  for (let i = 0; i < n; i++) {
+    until(/Camina/);
+    if (n === 6 && i === 0) shot("moon");
+    cross(i % 2 ? -1 : 1);
+  }
+  until(n === 5 ? /Siguiente capítulo/ : /Ver resultado/);
+  if (n === 6) {
+    tick(40, 100);
+    shot("farewell");
+  }
+  key("Enter");
+}
+label(/Portada/);
+shot("ending");
+assert.equal(JSON.parse([...store.values()][0]).cleared, 3);
 key("Enter");
 touch(116, 188);
 lift();
@@ -233,4 +287,6 @@ key("Enter");
 label(/←/);
 const pixels = canvas.getContext("2d").getImageData(0, 0, 512, 288).data;
 assert(new Set(new Uint32Array(pixels.buffer)).size > 500);
-console.log("Canvas, menús, entradas, pausa, primer capítulo y El eco OK");
+console.log(
+  "Canvas, menús, entradas, pausa, repeticiones, campaña completa y El eco OK",
+);

@@ -7,3 +7,9 @@ Un muelle entre dos orillas, con el sol a punto de tocar las montañas. La luz c
 - Las figuras tienen paletas propias, sombras, pliegues de hakama, manos, distintas cabezas y apoyos. Las poses cambian según el desplazamiento y la relación de las dos figuras. Durante el giro se exagera la perspectiva para separar las siluetas.
 - Todo el dibujo es código original de este proyecto. Ver `src/pixel.js` para las primitivas, `src/bay.js` para la escena y `src/actors.js` para las figuras. Sin imágenes, fuentes de sprites ni paquetes artísticos importados.
 - Los fotogramas de prueba se generan fuera del juego. No es necesario instalar bibliotecas gráficas en el navegador.
+
+## Interfaz, luz y sonido
+
+La cuarta paleta de El eco cambia el arce a verde y el cielo a azul claro para distinguir el cambio de papel desde el primer fotograma. En la despedida vuela una pareja de grullas de papel más las obtenidas en las mejores partidas de cada capítulo. El saludo baja las manos y acerca los pies de los dos personajes.
+
+La tipografía de píxeles, la marca MAAI, el sello y los iconos se trazan en `src/ui.js`. Las notas, las cuerdas sintetizadas, la campana y el ruido filtrado de las olas se generan en `src/sound.js` con Web Audio. No se distribuyen archivos de fuentes, muestras musicales ni grabaciones de terceros. La portada del README es una captura del propio lienzo.

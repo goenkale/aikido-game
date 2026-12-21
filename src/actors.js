@@ -289,7 +289,61 @@ Maai.actors = (() => {
   function sleeve(p, x, y, tx, ty, col, far) {
     const { box, poly, line } = p;
     const [low, mid, high, edge] = col;
-    // Solve a two-link arm, then hang cloth from the elbow.
+    // At rest the cuff runs horizontally across the hanging wrist.
+    if (ty - y > 15 && abs(tx - x) < 14) {
+      poly(
+        ink,
+        x - 6,
+        y + 3,
+        x - 3,
+        y - 5,
+        x + 4,
+        y - 5,
+        x + 6,
+        y + 6,
+        tx + 5,
+        ty - 3,
+        tx - 6,
+        ty - 3,
+      );
+      poly(
+        far ? low : mid,
+        x - 5,
+        y + 2,
+        x - 3,
+        y - 4,
+        x + 3,
+        y - 4,
+        x + 5,
+        y + 6,
+        tx + 4,
+        ty - 4,
+        tx - 5,
+        ty - 4,
+      );
+      poly(
+        far ? mid : high,
+        x - 4,
+        y,
+        x - 2,
+        y - 4,
+        x + 2,
+        y - 4,
+        x + 3,
+        y + 5,
+        tx + 2,
+        ty - 5,
+        tx - 3,
+        ty - 5,
+      );
+      line(x - 4, y + 11, x + 1, y + 13, low);
+      line(tx - 4, ty - 6, tx + 3, ty - 6, far ? mid : edge);
+      box(tx - 2, ty - 4, 6, 9, ink);
+      box(tx - 1, ty - 4, 4, 8, far ? darkSkin : skin);
+      box(tx + 2, ty - 4, 1, 6, far ? skin : warm);
+      return;
+    }
+    // Lift the forearm and let the cloth hang from the elbow.
     let reach = Math.hypot(tx - x, ty - y);
     const elbow = clamp(13 - reach * 0.29, 0, 9);
     const ex = round((x + tx) * 0.5 - 2),
@@ -370,6 +424,7 @@ Maai.actors = (() => {
     box(tx + 3, ty - 4, 1, 3, warm);
   }
 
+  let headBuffer;
   function body(
     p,
     {
@@ -383,6 +438,7 @@ Maai.actors = (() => {
       reach = 0,
       hand = null,
       bow = 0,
+      rest = 0,
       step = 0,
     },
   ) {
@@ -396,20 +452,25 @@ Maai.actors = (() => {
     ctx.save();
     ctx.translate(round(x), round(y));
     ctx.scale(facing, 1);
-    const spread = round(17 - 6 * back + stride * 7 + 4 * reach);
-    const waist = round(-36 + abs(stride) * 2 + reach * 2 + back * 2);
-    const neck = round(waist - 24 + bob + bow * 4);
-    const lean = round(2 + reach * 5 + bow * 11 + step * 2);
-    hakama(p, waist, spread, stride, lean, partner);
+    const spread = round(17 - 6 * back + stride * 7 + 4 * reach - 10 * rest);
+    const waist = round(
+      -36 + abs(stride) * 2 + reach * 2 + back * 2 - rest * 2,
+    );
+    const neck = round(waist - 24 + bob + bow * 6);
+    const lean = round(2 + reach * 5 + bow * 12 + step * 2);
+    hakama(p, waist, spread, stride, min(5, lean), partner);
     const nearHand = hand
       ? [round((hand.x - x) * facing), round(hand.y - y)]
-      : [round(19 + lean + reach * 8), round(neck + 7 + bob + 3 * step)];
+      : [
+          round(19 + lean + reach * 8 - rest * 23),
+          round(neck + 7 + bob + 3 * step + rest * 25),
+        ];
     sleeve(
       p,
       lean + 6,
       neck + 6,
-      round(25 + lean + 6 * reach - 21 * back),
-      round(neck + 2 + bob + step * 4 + 9 * back),
+      round(25 + lean + 6 * reach - 21 * back - rest * 18),
+      round(neck + 2 + bob + step * 4 + 9 * back + rest * 30),
       outfit,
       true,
     );
@@ -516,7 +577,17 @@ Maai.actors = (() => {
     line(6, waist, 2, waist + 8, ink, 2);
     line(7, waist, 12, waist + 6, ink, 2);
     box(-8, waist - 3, 5, 1, low);
-    face(p, partner, lean + 1, neck - 8, t, back, round(bow * 2));
+    if (bow > 0.01) {
+      headBuffer ??= Maai.pixel.surface(48, 32);
+      const pen = Maai.pixel.pens(headBuffer.getContext("2d"));
+      pen.ctx.clearRect(0, 0, 48, 32);
+      face(pen, partner, 33, 16, t, 0, 0);
+      ctx.save();
+      ctx.translate(lean + 1, neck);
+      ctx.rotate(0.67 * bow);
+      ctx.drawImage(headBuffer, -33, -24);
+      ctx.restore();
+    } else face(p, partner, lean + 1, neck - 8, t, back, 0);
     sleeve(p, lean - 6, neck + 6, nearHand[0], nearHand[1], outfit, false);
     ctx.restore();
   }
@@ -626,6 +697,7 @@ Maai.actors = (() => {
       hand,
       step: moving || reset ? 1 : 0,
       bow,
+      rest: g?.resting || 0,
     });
     body(p, {
       x: player,
@@ -639,6 +711,7 @@ Maai.actors = (() => {
       reach,
       hand,
       bow,
+      rest: g?.resting || 0,
     });
     if (hand) {
       glow(hand.x, hand.y, 9, "#ffca48", 0.6);

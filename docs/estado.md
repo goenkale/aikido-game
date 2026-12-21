@@ -1,19 +1,41 @@
 # Estado · 21 de diciembre de 2026
 
-Abrir `index.html`. Una campaña de tres capítulos con 15 encuentros y una práctica como uke con 5 tramos, El eco. Menús, cuaderno, pausas, ayuda, sonido sintetizado, teclado, puntero y almacenamiento local. Primer corte jugable anterior a El eco en `c3f7f0f`.
+**Versión jugable en main.** [MAAI.html](../MAAI.html) es el juego completo en un archivo. [index.html](../index.html) carga las mismas fuentes sin empaquetar. Leer primero [AGENTS.md](../AGENTS.md). Para reconstruir y probar, seguir [arquitectura](arquitectura.md).
 
-## Verificación
+## Qué se puede jugar
 
-- Pasan 27 pruebas de reglas, campaña, pausa, repetición y persistencia con Node 24. En El eco se ensayaron cinco intervalos de decisión, dos orientaciones y ambos ritmos. Se ajustó el inicio de la conexión al área visible y se suavizó la penalización cuando el jugador ya está corrigiendo. También se completaron los cinco tramos en Canvas y se inició la repetición desde el otro lado.
-- La opción **Ver jugada** guarda cinco segundos como máximo. Reproduce los pasos, el intervalo de entrada y el instante de soltar a media velocidad. Las pausas guiadas largas se acortan para conservar la entrada en la repetición. El eco y la campaña comparten los controles de revisión.
-- La edición de un archivo `MAAI.html` se genera con `node scripts/pack.cjs`. Pasaron la verificación de igualdad con las fuentes y la integración con `--standalone`.
-- Se ejecutaron los scripts en el orden de index.html, con Canvas 2D real en Node, un entorno simulado de eventos y reloj controlado. Se completó La orilla y se llegó a El viento. Se revisaron fotogramas de las escenas, el contacto, el giro, el error, la portada, el cuaderno, los ajustes y el final del capítulo.
-- El entorno de esta sesión no permite servir HTTP local ni abrir archivos locales en el navegador integrado. Faltan una partida en navegador real, una prueba de escucha y una prueba en móvil físico. Las pruebas sintéticas no acreditan el aprendizaje ni la diversión.
+- Campaña de tres capítulos y 15 encuentros como tori. La orilla introduce la distancia, El viento cambia el ritmo y Mar de luna retira las señales de precisión. El final muestra el saludo y la bahía iluminada antes del resumen.
+- El eco cambia el papel a uke. Cinco tramos para conservar la conexión al acercarse y ceder. Se puede invertir el lado al acabar. Disponible de entrada.
+- **Ver jugada** conserva un máximo de cinco segundos de juego a 24 muestras por segundo. Las pausas guiadas largas se acortan para conservar la entrada. Reproducción a media velocidad, controles por fotograma y barra con marcas de oportunidad.
+- Teclado, puntero, ayuda adaptable, ritmo lento, movimiento reducido, seis páginas de cuaderno, música sintetizada y guardado local al completar capítulos.
 
-## Próxima iteración
+## Qué se ha comprobado
 
-Revisar el aprendizaje de los errores de distancia durante el giro. Observar si las pistas se pueden retirar y si los jugadores leen la intención de su pareja al cambiar de ritmo.
+- 29 pruebas automáticas con Node 24.24.0. Cubren las reglas, el cambio de lado y de ritmo, la ayuda, el guardado, la pausa, la repetición y las llamadas a un doble de Web Audio. La comprobación de audio detecta parámetros inválidos, fuentes sin fin y fallos al silenciar. No mide la calidad sonora.
+- Se ejecutaron las dos ediciones del juego en Node con Canvas 2D real mediante `@napi-rs/canvas` 0.1.100, una simulación de los eventos del navegador y reloj controlado. Se completaron los 15 encuentros, la despedida y los cinco tramos de El eco. En los capítulos dos y tres la prueba mide sobre el lienzo la separación entre los hakama para entrar y soltar. En El eco reacciona a las señales visibles. Se probaron errores, pausa en mitad del giro, teclado, puntero, revisión y cambio de lado.
+- Se inspeccionaron fotogramas de las cuatro paletas, menús, entradas, giro, errores, revisión y final. `node scripts/pack.cjs --check` comprueba la igualdad entre fuentes y distribución.
+- El entorno de esta sesión impide servir HTTP local y el navegador integrado no admite archivos locales. Quedan pendientes navegador real, escucha, móvil físico y pruebas con personas. El resultado de la simulación no acredita aprendizaje ni diversión.
 
-## Repositorio
+## Decisiones que conviene preservar
 
-GitHub es la fuente de verdad. En esta sesión el directorio Git del clon está montado en solo lectura y partía del commit inicial. Los commits se hicieron directamente en main mediante la integración de GitHub y se verificaron contra el contenido local. Al reanudar, comparar con main antes de interpretar el estado del clon o de hacer un pull sobre archivos sin seguimiento. Conservar cualquier cambio que difiera.
+Se puede entrar antes o después cambiando de posición. Las pausas de aprendizaje dejan tiempo para observar. Al tercer capítulo se retira la señal explícita de entrada y giro, recuperable tras dos fallos con ayuda activa. En El eco se ajustó el inicio de la conexión al área visible y se suavizó la penalización cuando el jugador ya está corrigiendo. Ver [visión](vision.md), [fundamentos y fuentes](aikido.md) y [arte](arte.md).
+
+## Siguiente sesión
+
+1. Ejecutar el recorrido manual documentado en arquitectura en un navegador disponible. Comprobar la escucha y el tamaño de las zonas táctiles en horizontal.
+2. Contrastar la lectura de la postura antes de revelar pistas. Observar si un principiante resuelve el cambio de lado y si un practicante reconoce el giro y la iniciativa. Revisar apoyos y contactos con un instructor.
+3. Probar una variación en la que una misma intención inicial pueda cambiar de ritmo según la distancia elegida. Compararla con la secuencia fija usando la repetición. Conservar la campaña actual hasta tener evidencia de mejora.
+
+## Puntos recuperables
+
+| Commit | Hito |
+| --- | --- |
+| 2757294 | Investigación, visión y criterio de éxito |
+| 07d1044 | Motor del encuentro |
+| 0730a9b | Bahía y figuras |
+| c3f7f0f | Primera campaña jugable |
+| b3d1718 | Práctica de uke |
+| ff3421d | Repetición interactiva |
+| ddd3cdf | Primera edición de un solo archivo |
+
+GitHub es la fuente de verdad. El directorio Git del clon de esta sesión está montado en solo lectura y partía de `0eda927`. Los commits se hicieron directamente en main mediante la integración de GitHub. Al reanudar, comparar con main antes de interpretar el estado del clon o de hacer un pull sobre archivos sin seguimiento. Conservar cualquier cambio que difiera.

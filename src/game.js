@@ -194,6 +194,8 @@ Maai.game = (() => {
             ["next", "Siguiente", "right"],
             ["back", "Volver", "back"],
           ];
+        case "farewell":
+          return [["summary", "Ver resultado"]];
         case "result":
           if (this.level.isUke)
             return [
@@ -295,6 +297,10 @@ Maai.game = (() => {
       const d = this.data,
         g = this.level;
       if (!id) return;
+      if (this.screen === "farewell" && (id === "summary" || id === "back")) {
+        this.go("result");
+        return;
+      }
       if (id === "pause") return this.pause();
       if (
         id === "watch" &&
@@ -375,6 +381,11 @@ Maai.game = (() => {
         )
       )
         this.wind += dt * (this.data.calm ? 0.1 : 1);
+      if (this.screen === "farewell") {
+        this.finale += dt;
+        if (this.finale >= 7.5) this.go("result");
+        return;
+      }
       if (this.screen !== "play") return;
       const g = this.level;
       if (g.phase === "turn" && !this.holding) return;
@@ -407,7 +418,8 @@ Maai.game = (() => {
           d.chains[i] = Math.max(d.chains[i], g.longest);
         }
         this.save();
-        this.go("result");
+        this.finale = 0;
+        this.go(!g.isUke && i === chapters.length - 1 ? "farewell" : "result");
         this.sound("final");
       }
     }

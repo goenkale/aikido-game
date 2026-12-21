@@ -17,6 +17,48 @@ Maai.paint = (() => {
   const { pages } = Maai.game;
   const { sin, cos, PI, round, max, abs } = Math;
   const mint = "#98f3cb";
+  function farewell(p, app) {
+    const { ctx, grad, glow, poly, line, sparkle } = p;
+    const { wind, data, finale: t, level: g } = app;
+    Maai.bay.draw(p, g.light, wind, 15);
+    // The pair separate and bow as the paper cranes rise.
+    const spread = Maai.tide.ease(clamp(t / 1.1, 0, 1));
+    const bow = sin(PI * clamp((t - 1.1) / 2.3, 0, 1));
+    const pose = Object.create(g);
+    pose.player = g.player + (202 - g.player) * spread;
+    pose.uke = g.uke + (310 - g.uke) * spread;
+    pose.age = bow * 0.5;
+    pose.resting = spread;
+    const cranes = 2 + data.cranes.reduce((sum, n) => sum + n, 0);
+    for (let i = 0; i < cranes; i++) {
+      const u = clamp((t - 0.18 * i - 0.7) / 5, 0, 1);
+      if (u <= 0 || u >= 1) continue;
+      const left = i % 2 === 0;
+      const x =
+        (left ? 72 : 420) + (left ? 240 : -70) * u + sin(i * 7.04 + u * 5) * 32;
+      const y = 172 - (110 + (i % 5) * 11) * u + cos(i * 13.85 + u * 6) * 12;
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, u * 7, (1 - u) * 7);
+      glow(x, y, 16, "#ffe282", 0.66);
+      ctx.translate(round(x), round(y));
+      ctx.scale(left ? 1 : -1, 1);
+      const flap = round(sin((data.calm ? 0.4 : 4.7) * t + i) * 5);
+      poly("#ceb5aa", -3, 1, -7, -4 + flap, 1, 1, 4, 0, 0, 3);
+      poly(ivory, -8, -2, -2, 0, 6, -1, 2, 2, -1, 3);
+      poly("#fff9d6", -1, 1, -3, -5 + flap, 4, 1);
+      line(4, 0, 7, -4, ivory);
+      line(7, -4, 9, -3, gold);
+      sparkle(-10, -2, gold, 1);
+      ctx.restore();
+    }
+    Maai.actors.draw(p, pose, wind);
+    Maai.bay.leaves(p, wind);
+    grad(0, 236, 512, 52, ["#12112300", "#121123ef", "#0e0e21"]);
+    ctx.globalAlpha = clamp(t - 0.35, 0, 1);
+    text(p, "Gracias por practicar conmigo.", 256, 253, ivory, "center", 1, 1);
+    text(p, "Ver resultado  →", 491, 272, gold, "right");
+    ctx.globalAlpha = 1;
+  }
   function failure(g) {
     return (g.isUke ? Maai.echo.errors : messages)[g.error];
   }
@@ -130,6 +172,11 @@ Maai.paint = (() => {
       text(p, head.toUpperCase(), 256, top + 19, ivory, "center", 1, 0, 2);
       if (sub) text(p, sub, 256, top + 43, gold, "center", 1);
     }
+    if (screen === "farewell") {
+      farewell(p, app);
+      hit("summary", 0, 0, 512, 288);
+      return buttons;
+    }
     if (screen === "review") {
       const replay = app.review,
         f = replay.current;
@@ -237,7 +284,7 @@ Maai.paint = (() => {
         (["approach", "miss"].includes(g.phase) || g.phase === "turn")
       ) {
         const x = g.pool,
-          r = g.chapter.radius + 4;
+          r = g.chapter.radius;
         const c = g.placed
           ? g.ready && g.brighter
             ? mint
@@ -324,6 +371,17 @@ Maai.paint = (() => {
       }
       icon(p, "crane", 399, 19, ivory);
       text(p, "× " + g.cranes, 414, 16, ivory);
+      if (
+        g.guide &&
+        g.done === 0 &&
+        g.retries === 0 &&
+        ((g.phase === "approach" && !g.ready) || g.phase === "invite")
+      ) {
+        const objective = "Encended juntos " + g.total + " faroles";
+        const labelWidth = width(objective) + 14;
+        box(256 - labelWidth / 2, 30, labelWidth, 13, "#160f24df");
+        text(p, objective, 256, 33, gold, "center");
+      }
       music(462, 19);
       tile("pause", "pause", 492, 19);
       if (g.phase === "approach" || g.phase === "invite") {
