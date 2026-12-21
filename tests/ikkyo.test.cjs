@@ -137,3 +137,28 @@ test("Knees clear uke's controlled arm during descent, pin and release", () => {
     }
   }
 });
+
+test("Both partners keep the kneeling leg in place until the other foot has landed", () => {
+  for (const mirror of [false, true]) {
+    const side = mirror ? 0 : 1;
+    for (const [id, from, to] of [
+      ["t", 218, 237],
+      ["u", 242, 263],
+    ]) {
+      const knee = pose(from, mirror)[id].legs[side].knee;
+      for (let f = from; f <= to; f += 0.25) {
+        const { legs } = pose(f, mirror)[id];
+        const support = legs[side];
+        assert(support.knee[1] < 11, "unsupported rise at " + f);
+        assert(gap(knee, support.knee) < 2, "knee sliding at " + f);
+        if (f === to) assert.equal(legs[1 - side].lift, 0);
+      }
+    }
+  }
+  for (let f = 195; f <= last; f += 0.25) {
+    const { t, u } = pose(f);
+    for (const a of t.legs)
+      for (const b of u.legs)
+        assert(gap(a.knee, b.knee) > 22, "knees crossed at " + f);
+  }
+});

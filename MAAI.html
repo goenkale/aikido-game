@@ -5835,6 +5835,15 @@ Maai.rig = (() => {
     );
     return { forward, right, up: cross(right, forward) };
   }
+  const thigh = 44,
+    shin = 43;
+  // During a rise the pelvis can turn while one knee bears the weight.
+  // Project its preferred contact back onto the IK circle, preserving both bones.
+  function plantKnee(leg, target, weight) {
+    if (weight <= 0) return;
+    const pole = sub(lerp(leg.knee, target, weight), leg.root);
+    leg.knee = bend(leg.root, leg.ankle, pole, thigh, shin);
+  }
   function body([x, y, z, yaw, pitch, roll, look, nod], feet, twist = 0) {
     const basis = axes(yaw, pitch, roll);
     const hip = [x, y, z],
@@ -5855,7 +5864,7 @@ Maai.rig = (() => {
       const foot = feet[(s + 1) / 2];
       const root = add(hip, direction(yaw + 90), s * 10);
       const pole = direction(yaw + 0.6 * (foot.yaw - yaw) + s * 9);
-      const knee = bend(root, foot.ankle, pole, 44, 43);
+      const knee = bend(root, foot.ankle, pole, thigh, shin);
       legs.push({ root, knee, ...foot });
       shoulders.push(add(chest, basis.right, s * 18));
     }
@@ -5937,6 +5946,7 @@ Maai.rig = (() => {
     bend,
     axes,
     body,
+    plantKnee,
     foot,
     arm,
   };
@@ -5960,6 +5970,7 @@ Maai.ikkyo = (() => {
     ramp,
     direction,
     body,
+    plantKnee,
     foot,
     arm,
   } = Maai.rig;
@@ -5994,6 +6005,9 @@ Maai.ikkyo = (() => {
     return [t, ...ground(a, b), ...angles];
   }
 
+  const toriKnee = rest(0, -37, 10, 25).slice(1);
+  const ukeKnee = rest(0, 19, 10, -43).slice(1);
+
   // Pelvis, facing, inclination, shoulder roll, gaze and head inclination.
   const tori = track([
     [0, -70, 88, 0, -24, 3, 0, 24, 3],
@@ -6013,10 +6027,13 @@ Maai.ikkyo = (() => {
     rest(169, -57, 30, -12, -60, 46, 0, 0, 53),
     rest(187, -57, 30, -12, -60, 46, 0, 0, 53),
     rest(197, -57, 31, -12, -60, 31, 0, 9, 40),
-    rest(209, -57, 45, -7, -60, 5, 0, 26, 22),
-    rest(218, -61, 53, -1, -48, 5, 0, 30, 23),
-    rest(236, -68, 57, 4, -24, 14, 0, 41, 20),
-    rest(254, -77, 83, 4, 4, 6, 0, 20, 16),
+    rest(209, -57, 39, -4, -60, 7, 0, 25, 22),
+    rest(213, -56, 47, 4, -60, 6, 0, 29, 22),
+    rest(218, -53, 52, 14, -60, 6, 0, 34, 23),
+    rest(228, -50, 53, 17, -58, 8, 0, 41, 20),
+    rest(237, -55, 52, 23, -53, 11, 0, 47, 15),
+    rest(244, -67, 61, 24, -34, 17, 0, 40, 17),
+    rest(256, -82, 82, 7, 4, 6, 0, 20, 16),
     rest(270, -96, 86, -10, 8, 4, 0, 16, 12),
     rest(287, -112, 82, -23, 8, 3, 0, 20, 6),
     rest(304, -127, 87, -35, 6, 3, 0, 24, 3),
@@ -6041,9 +6058,11 @@ Maai.ikkyo = (() => {
     rest(195, 0, 12, 0, 300, 90, 0, 0, 90),
     rest(207, 0, 18, -1.5, 300, 78, 0, 0, 56),
     rest(223, 0, 39, -11, 300, 60, 0, 0, 46),
-    rest(237, 0, 49, -36, 300, 34, 0, 0, 29),
-    rest(248, 1, 51, -45, 291, 8, 0, -35, 14),
-    rest(264, 8, 59, -42, 257, 14, 0, -40, 10),
+    rest(237, 0, 45, -18, 300, 34, 0, -15, 29),
+    rest(248, 4, 50, -31, 295, 8, 0, -43, 14),
+    rest(255, 7, 51, -33, 293, 8, 0, -51, 13),
+    rest(264, 5, 51, -30, 278, 14, 0, -49, 10),
+    rest(270, 7, 63, -30, 254, 17, 0, -37, 10),
     rest(281, 17, 82, -36, 229, 6, 0, -20, 7),
     rest(300, 34, 87, -35, 232, 3, 0, -22, 3),
     rest(last, 34, 88, -35, 232, 3, 0, -22, 3),
@@ -6062,11 +6081,12 @@ Maai.ikkyo = (() => {
       step(135, -70, -51, -60, 55, 0),
       step(155, -70, -51, -60, 176, 0),
       step(201, -70, -51, -60, 176, 0),
-      step(217, -70, -51, -60, 90, 0),
-      step(218, -70, -51, -60, 90, 0),
-      step(233, -55, 12, -7, 23, 10),
-      step(242, -53, 21, 20, 0, 0),
-      step(257, -53, 21, 20, 0, 0),
+      step(217, -70, -32, -60, 90, 0),
+      step(218, -70, -32, -60, 90, 0),
+      step(229, -71, 15, -41, 33, 11),
+      step(237, -63, 39, -7, 0, 0),
+      step(249, -63, 39, -7, 0, 0),
+      step(258, -63, 39, 17, 0, 0),
       step(270, -95, 20, 3, 10, 7),
       step(283, -152, -24, -21, 0, 0),
     ]),
@@ -6083,10 +6103,10 @@ Maai.ikkyo = (() => {
       step(136, -44, -51, -60, 90, 0),
       step(155, -44, -51, -60, 176, 0),
       step(201, -44, -51, -60, 176, 0),
-      step(217, -44, -51, -60, 90, 0),
-      step(242, -44, -51, -60, 90, 0),
-      step(250, -67, -28, 3, 24, 8),
-      step(256, -84, -21, 30, 0, 0),
+      step(217, -44, -32, -60, 90, 0),
+      step(243, -44, -32, -60, 90, 0),
+      step(251, -79, -8, 3, 24, 6),
+      step(258, -84, -21, 30, 0, 0),
       step(283, -84, -21, 30, 0, 0),
       step(293, -94, -37, 30, 8, 6),
       step(302, -102, -46, 30, 0, 0),
@@ -6105,11 +6125,11 @@ Maai.ikkyo = (() => {
       step(141, -13, -118, 300, 155, 4),
       step(150, -13, -120, 300, 176, 0),
       step(223, -13, -120, 300, 176, 0),
-      step(239, -13, -120, 300, 96, 0),
-      step(242, -13, -120, 300, 96, 0),
-      step(255, -25, -63, 228, 35, 12),
-      step(265, -12, -45, 210, 0, 0),
-      step(284, -12, -45, 210, 0, 0),
+      step(239, -13, -102, 300, 96, 0),
+      step(242, -13, -102, 300, 96, 0),
+      step(254, -9, -53, 271, 35, 12),
+      step(263, -12, -34, 210, 0, 0),
+      step(284, -12, -34, 210, 0, 0),
       step(292, 0, -46, 210, 10, 5),
       step(300, 9, -46, 210, 0, 0),
     ]),
@@ -6127,9 +6147,9 @@ Maai.ikkyo = (() => {
       step(134, 18, -100, 300, 115, 3),
       step(150, 13, -120, 300, 176, 0),
       step(223, 13, -120, 300, 176, 0),
-      step(240, 13, -120, 300, 96, 0),
-      step(265, 13, -120, 300, 96, 0),
-      step(275, 44, -73, 268, 37, 11),
+      step(240, 13, -102, 300, 96, 0),
+      step(266, 13, -102, 300, 96, 0),
+      step(275, 44, -64, 268, 37, 11),
       step(283, 59, -24, 261, 0, 0),
     ]),
   ];
@@ -6149,8 +6169,8 @@ Maai.ikkyo = (() => {
     rest(136, -79, 29, 52),
     rest(156, -82, 6, 56),
     rest(202, -82, 6, 56),
-    rest(214, -53, 5, 52),
-    rest(222, -31, 5, 38),
+    rest(213, -50, 8, 60),
+    rest(219, -29, 5, 50),
   ]);
   const pole = track([
     [0, 0, -1, 0.3],
@@ -6162,7 +6182,9 @@ Maai.ikkyo = (() => {
     [116, 0, 1, 0.4],
     [148, 0, 0.12, 1],
     [200, 0, 0.12, 1],
-    [217, -0.4, 0, 1],
+    [209, -0.8, 0.69, 0.29],
+    [217, -0.87, 0, -0.48],
+    [225, -0.62, -0.5, 0.03],
     [239, 0, -1, 0.4],
   ]);
   const free = track([
@@ -6221,6 +6243,10 @@ Maai.ikkyo = (() => {
       uFeet.map((fn) => foot(fn(f))),
       72 * ramp(f, 126, 150) * (1 - ramp(f, 196, 219)),
     );
+    // Each partner brings the left foot forward over a planted right knee
+    // before rising. Release the anchor as the weight reaches the sole.
+    plantKnee(t.legs[1], toriKnee, ramp(f, 204, 216) * (1 - ramp(f, 237, 245)));
+    plantKnee(u.legs[1], ukeKnee, ramp(f, 230, 238) * (1 - ramp(f, 263, 272)));
     const grip = ramp(f, 30, 35) * (1 - ramp(f, 49, 61));
     const hold = ramp(f, 36, 49) * (1 - ramp(f, 187, 201));
     const control = ramp(f, 51, 67) * (1 - ramp(f, 189, 204));

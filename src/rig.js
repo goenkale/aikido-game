@@ -90,6 +90,15 @@ Maai.rig = (() => {
     );
     return { forward, right, up: cross(right, forward) };
   }
+  const thigh = 44,
+    shin = 43;
+  // During a rise the pelvis can turn while one knee bears the weight.
+  // Project its preferred contact back onto the IK circle, preserving both bones.
+  function plantKnee(leg, target, weight) {
+    if (weight <= 0) return;
+    const pole = sub(lerp(leg.knee, target, weight), leg.root);
+    leg.knee = bend(leg.root, leg.ankle, pole, thigh, shin);
+  }
   function body([x, y, z, yaw, pitch, roll, look, nod], feet, twist = 0) {
     const basis = axes(yaw, pitch, roll);
     const hip = [x, y, z],
@@ -110,7 +119,7 @@ Maai.rig = (() => {
       const foot = feet[(s + 1) / 2];
       const root = add(hip, direction(yaw + 90), s * 10);
       const pole = direction(yaw + 0.6 * (foot.yaw - yaw) + s * 9);
-      const knee = bend(root, foot.ankle, pole, 44, 43);
+      const knee = bend(root, foot.ankle, pole, thigh, shin);
       legs.push({ root, knee, ...foot });
       shoulders.push(add(chest, basis.right, s * 18));
     }
@@ -192,6 +201,7 @@ Maai.rig = (() => {
     bend,
     axes,
     body,
+    plantKnee,
     foot,
     arm,
   };
