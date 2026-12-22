@@ -40,7 +40,12 @@ Las imágenes de esta carpeta se obtienen directamente del juego con `tests/canv
 
 ![Ai hanmi. La mano libre de tori alcanza el codo en F058](ai-detail.png)
 
-En Ai hanmi la vista oblicua inicial sitúa a tori a la izquierda. Perfil muestra desde el lado opuesto la mano que llega al codo. Las vistas de Gyaku hanmi conservan su orientación original. Al cambiar de lado se invierten las referencias anatómicas, con la misma iluminación y las letras en su sitio.
+En Ai hanmi la vista oblicua inicial sitúa a tori a la izquierda. Perfil muestra desde el lado opuesto la mano que llega al codo. La cámara oblicua sigue el segundo irimi hasta mostrar el paso de tori y las dos manos sobre el brazo de uke. Con movimiento reducido se conserva este último ángulo. Lateral permite observar la otra cara de la acción desde el brazo libre de uke. Las vistas de Gyaku hanmi conservan su orientación original. Al cambiar de lado se invierten las referencias anatómicas, con la misma iluminación y las letras en su sitio.
+
+![Control de pie de tori durante el segundo irimi](ai-control.png)
+![Uke en F134 con una rodilla y el antebrazo en el tatami](ai-lateral.png)
+
+En este tramo de Ai hanmi los dedos de tori se curvan alrededor del volumen de la manga para que el agarre del codo siga siendo visible al girar. Uke orienta la palma libre hacia el tatami y abre los dedos. Una sombra bajo la mano y el codo distingue estos contactos de la sombra más tenue del pie que permanece en el aire.
 
 ![Gyaku hanmi. Detalle del contacto durante el corte](ikkyo-detail.png)
 
@@ -48,4 +53,4 @@ La pareja se construye a partir de secciones de volumen originales que siguen el
 
 El fondo del pabellón está pintado en el plano de la imagen. Las juntas del tatami, las sombras de los apoyos y los pétalos se proyectan con la cámara. Se mantiene la paleta del juego para reconocer a tori por el lazo y la chaqueta clara y a uke por el azul. Las guías de apoyo diferencian tori en oro y uke en verde, con D e I para los pies. En Contacto y Rastro, el oro sigue la muñeca y el verde el codo.
 
-Las figuras, ropa, animación y escenario se generan con código del proyecto. El programa federativo se consultó para el vocabulario y la comparación técnica descrita en [Aikido](aikido.md#katatedori-ikkyo-omote). No se incluyen sus ilustraciones. Los PNG `ai-hanmi.png` y `ai-detail.png` proceden de `ai-kuzushi` y `ai-detail` en la prueba gráfica. Se conservan `ikkyo.png` e `ikkyo-detail.png` de Gyaku hanmi. La copia de vídeo usa estas mismas poses, la fuente del juego y tres pasadas de cámara reproducibles con `scripts/film.cjs`.
+Las figuras, ropa, animación y escenario se generan con código del proyecto. El programa federativo se consultó para el vocabulario y la comparación técnica descrita en [Aikido](aikido.md#katatedori-ikkyo-omote). No se incluyen sus ilustraciones. Los PNG `ai-hanmi.png` y `ai-detail.png` proceden de `ai-kuzushi` y `ai-detail` en la prueba gráfica. `ai-control.png` y `ai-lateral.png` corresponden a `ai-control` y `ai-lateral` en F134. Se conservan `ikkyo.png` e `ikkyo-detail.png` de Gyaku hanmi. La copia de vídeo usa estas mismas poses, la fuente del juego y tres pasadas de cámara reproducibles con `scripts/film.cjs`.

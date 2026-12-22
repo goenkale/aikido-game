@@ -56,11 +56,15 @@ En **Otra orilla** el otro costado se define respecto al eje de llegada de uke. 
 
 El [programa de cinto negro del Departamento de Aikido de la RFEJYDA](https://www.rfejudo.com/documentos/efn/programas/Programa-cinto-negro-1%C2%BA-a-6%C2%BA-Dan-de-Aikido.pdf) distingue las guardias y agarres en las páginas 6 y 7. La página 35 incluye Ikkyo Omote y Ura desde *ai hanmi* y *gyaku hanmi katate dori*. La lámina de la página 17 ilustra el principio de control a través del brazo en Ikkyo o *ude osae*. Su alcance es general. El recorrido concreto de las manos y los pies, el momento del relevo y el detalle del control son propuestas de animación que debe valorar el instructor.
 
-Las páginas 30 y 31 explican el solapamiento de las fases y la continuidad de la atención después del control. Los ocho nombres del visor dividen el tiempo para poder localizar una corrección. La entrada y el desequilibrio pueden empezar antes de la marca correspondiente y mantenerse durante el movimiento siguiente.
+Las páginas 30 y 31 explican el solapamiento de las fases y la continuidad de la atención después del control. Las marcas del visor dividen el tiempo para poder localizar una corrección. La entrada y el desequilibrio pueden empezar antes de la marca correspondiente y mantenerse durante el movimiento siguiente.
 
 ### [Ai hanmi](https://goenkale.github.io/aikido-game/#ai-hanmi)
 
 Ambos adelantan el pie del mismo lado. Uke toma con su derecha la muñeca derecha de tori. En este borrador tori eleva la mano agarrada mientras da un paso con el pie que estaba atrás. La otra mano llega al codo. La mano que recibía el agarre pasa a controlar la muñeca de uke. Conviene revisar especialmente la dirección de la entrada y el instante de ese cambio.
+
+La corrección del instructor tras Ikkyo sitúa un segundo irimi antes del descenso de tori. La pierna de atrás pasa por delante y la entrada del cuerpo lleva a uke al suelo. El control del codo continúa el arco de la caída. Con tori todavía erguido, sus manos sostienen muñeca y codo a la altura de la cadera. Uke apoya el codo libre y la mano abierta con la palma hacia el tatami. Una rodilla sostiene el cuerpo y la otra pierna se extiende hacia atrás en paralelo al suelo.
+
+Para el agarre de derecha con derecha, tori da el paso con la izquierda. Uke apoya la rodilla izquierda, del mismo lado que el brazo libre, y eleva la pierna derecha. **Falta confirmar con el instructor qué rodilla apoya.** Al pulsar L se invierte todo el gesto. La duración del control facilita el estudio en pantalla.
 
 | Marca a 30 fps | Observación que interesa contrastar |
 | --- | --- |
@@ -69,7 +73,9 @@ Ambos adelantan el pie del mismo lado. Uke toma con su derecha la muñeca derech
 | F058 · Irimi | Revisar el paso y la elevación de la mano agarrada. En Perfil, con Manos y Contacto, seguir cómo llega la mano libre al codo. |
 | F075 · Kuzushi | Observar el cambio de equilibrio y la relación entre muñeca, codo y hombro. Para revisar el relevo, retroceder a F056 y avanzar hasta F064. |
 | F099 · Ikkyo | Seguir cómo guía la cadera el giro de uke y en qué momento empieza el descenso. Contrastar la vista general con Rastro. |
-| F134 · Descenso | Ver el orden en que llegan al suelo la mano libre y las rodillas. |
+| [F114 · Irimi II](https://goenkale.github.io/aikido-game/#ai-hanmi/F114) | ¿Pasa la pierna de atrás con el avance de la cadera y el control del codo? |
+| [F134 · Control](https://goenkale.github.io/aikido-game/#ai-hanmi/F134) | Revisar las dos manos a la altura de la cadera y la vertical de tori. En [Lateral](https://goenkale.github.io/aikido-game/#ai-hanmi/F134/lateral) activar Apoyos con G para contrastar rodilla, codo y palma de uke y verificar la pierna elevada. |
+| [F151 · Descenso](https://goenkale.github.io/aikido-game/#ai-hanmi/F151) | Comprobar cómo desciende tori después del control de pie y cómo sigue a uke hasta la inmovilización. |
 | F173 · Osae | Comparar en la vista cenital el brazo controlado y la posición de las rodillas de tori. |
 | F266 · Zanshin | Revisar la distancia y la atención al soltar el brazo y recuperar la postura. |
 

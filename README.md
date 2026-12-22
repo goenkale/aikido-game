@@ -21,7 +21,15 @@ Elige uno de los botones **IKKYO · LAB** de la portada. Desde la primera opció
 
 ![Ai hanmi en F075. Tori de blanco acompaña el codo de uke con la mano libre](docs/ai-hanmi.png)
 
-Las dos animaciones son **borradores para el instructor**. Con **L** puedes revisar el otro lado. En Ai hanmi, pulsa **↓** para ir al [agarre en F037](https://goenkale.github.io/aikido-game/#ai-hanmi/F037), a la [entrada en F058](https://goenkale.github.io/aikido-game/#ai-hanmi/F058), al [desequilibrio en F075](https://goenkale.github.io/aikido-game/#ai-hanmi/F075) y al [giro en F099](https://goenkale.github.io/aikido-game/#ai-hanmi/F099). Puedes copiar la dirección en pausa para compartir ese fotograma. Combina **V**, **Z** y **G** para ver de perfil los contactos de las manos. Las ocho marcas del visor sirven para revisar una acción continua.
+Las dos animaciones son **borradores para el instructor**. Con **L** puedes revisar el otro lado. En Ai hanmi, pulsa **↓** para ir al [agarre en F037](https://goenkale.github.io/aikido-game/#ai-hanmi/F037), a la [entrada en F058](https://goenkale.github.io/aikido-game/#ai-hanmi/F058), al [desequilibrio en F075](https://goenkale.github.io/aikido-game/#ai-hanmi/F075) y al [giro en F099](https://goenkale.github.io/aikido-game/#ai-hanmi/F099). Combina **V**, **Z** y **G** para ver de perfil los contactos de las manos.
+
+En el [segundo irimi de F114](https://goenkale.github.io/aikido-game/#ai-hanmi/F114) tori pasa la pierna de atrás y entra con el cuerpo. En **F134** sigue de pie. Compara los dos ángulos del mismo instante antes de avanzar al [descenso de F151](https://goenkale.github.io/aikido-game/#ai-hanmi/F151).
+
+| [Control de muñeca y codo](https://goenkale.github.io/aikido-game/#ai-hanmi/F134) | [Equilibrio de uke](https://goenkale.github.io/aikido-game/#ai-hanmi/F134/lateral) |
+| --- | --- |
+| ![Tori erguido, con ambas manos a la altura de su cadera](docs/ai-control.png) | ![Uke apoya una rodilla, la palma y el codo libres mientras la otra pierna queda horizontal](docs/ai-lateral.png) |
+
+Desde Oblicua, pulsa **V** dos veces para ir a Lateral. **G** señala los apoyos. En pausa puedes copiar la dirección para compartir un fotograma y su vista predefinida de Ai hanmi. Sus diez marcas y las ocho de Gyaku hanmi sirven para revisar cada movimiento de principio a fin.
 
 | Para revisar | Teclado | En pantalla |
 | --- | --- | --- |
