@@ -58,8 +58,10 @@ Maai.lab = (() => {
           }
           if (l.knee[1] <= 11) marker(p, project(l.knee), c, 4);
         }
-        for (const b of a.arms)
+        for (const b of a.arms) {
           if (b.palm[1] < 7) marker(p, project(b.palm), c, 4);
+          if (b.flat && b.elbow[1] <= 9) marker(p, project(b.elbow), c, 4);
+        }
       }
       tag(157, 43, "Tori · Uke", ivory);
       diamond(p, 122, 43, gold, 3);
@@ -123,14 +125,13 @@ Maai.lab = (() => {
   // While paused, hovering controls need not rasterize the scene again.
   let buffer, previous;
   function paintScene(p, s) {
-    const key = [s.ai, s.frame, s.mirror, s.yaw, s.pitch, s.guide, s.zoom].join(
-      "/",
-    );
+    const angles = s.angles;
+    const key = [s.ai, s.frame, s.mirror, ...angles, s.guide, s.zoom].join("/");
     if (!buffer) buffer = Maai.pixel.surface();
     if (key !== previous) {
       const pen = Maai.pixel.pens(buffer.getContext("2d"));
       const frame = pose(s.frame, s.mirror, s.ai);
-      const cam = camera(frame, s.yaw, s.pitch, s.zoom);
+      const cam = camera(frame, ...angles, s.zoom);
       scene(pen, frame, cam);
       overlay(pen, frame, s.guide, cam);
       previous = key;
@@ -198,17 +199,20 @@ Maai.lab = (() => {
     box(0, 29, 97, 194, "#1b1128c2");
     text(p, trial ? "ENSAYO" : "EXPERIMENTAL", 12, 38, gold, "left", 1, 1);
     box(10, 51, 78, 1, "#74404b");
+    const spacing = s.ai ? 17 : 21;
+    const height = spacing - 2,
+      mid = Math.floor(height / 2);
     line(12, 65, 12, 211, "#865555");
     for (let i = 0; i < phases.length; i++) {
-      const y = 55 + i * 21;
+      const y = 55 + i * spacing;
       const current = s.index === i,
         id = "phase" + i;
-      if (current) brush(p, 6, y, 86, 19);
-      else if (!trial && app.hover === id) box(3, y, 92, 19, "#542139");
+      if (current) brush(p, 6, y, 86, height);
+      else if (!trial && app.hover === id) box(3, y, 92, height, "#542139");
       diamond(
         p,
         13,
-        y + 9,
+        y + mid,
         current ? ivory : i < s.index ? gold : "#95555a",
         current ? 4 : 2,
       );
@@ -216,13 +220,13 @@ Maai.lab = (() => {
         p,
         phases[i].name,
         23,
-        y + 6,
+        y + mid - 3,
         current ? ivory : soft,
         "left",
         1,
         Number(current),
       );
-      if (!trial) area(id, 0, y, 99, 21);
+      if (!trial) area(id, 0, y, 99, spacing);
     }
     box(0, 223, 512, 65, "#170f24");
     box(0, 223, 512, 1, "#af5a48");
@@ -236,7 +240,7 @@ Maai.lab = (() => {
         if (trial.pass === 2) {
           if (s.frame >= entry.start && s.frame < entry.end) {
             const frame = pose(s.frame, s.mirror, s.ai);
-            const cam = camera(frame, s.yaw, s.pitch, s.zoom);
+            const cam = camera(frame, ...s.angles, s.zoom);
             const a = cam.project(frame.t.arms[frame.toriSide].wrist);
             if (a[0] > 115 && a[0] < 498 && a[1] > 44 && a[1] < 208)
               marker(p, a, mint, 12);

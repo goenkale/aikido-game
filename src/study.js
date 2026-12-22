@@ -1,7 +1,7 @@
 "use strict";
 Maai.study = (() => {
   const { fps, phases, aiPhases, last, entry } = Maai.ikkyo;
-  const { clamp } = Maai.rig;
+  const { clamp, ramp } = Maai.rig;
   const views = [
     ["Oblicua", 203, 22],
     ["Perfil", 0, 10],
@@ -13,9 +13,16 @@ Maai.study = (() => {
   const aiViews = [
     ["Oblicua", 15, 24],
     ["Perfil", 180, 12],
+    ["Lateral", 88, 14],
     ["Frontal", 144, 27],
     views[3],
   ];
+  // Stay on tori's side through the step. The other presets (including
+  // the view from uke's free arm) and manual orbits stay fixed.
+  function aiAngle(f) {
+    const turn = ramp(f, 80, 114) * (1 - ramp(f, 143, 180));
+    return [(375 - 57 * turn) % 360, 24 - 7 * turn];
+  }
   const guides = ["Guías", "Apoyos", "Contacto", "Rastro"];
   const zooms = ["General", "Manos", "Pies"];
   const modes = ["Continuo", "Por fases", "Bucle fase", "Bucle todo"];
@@ -28,7 +35,8 @@ Maai.study = (() => {
   // This rehearsal has no access to the campaign save. Guided and
   // unprompted passes precede a timed single-key trial in the same visit.
   class Rehearsal {
-    constructor() {
+    constructor(ai) {
+      this.ai = ai;
       this.pass = 0;
       this.restart();
     }
@@ -47,6 +55,7 @@ Maai.study = (() => {
     }
     get hint() {
       const name = glyph[this.expected];
+      const verb = this.ai && this.index === 2 ? "Irimi II" : verbs[this.index];
       switch (this.state) {
         case "ready":
           return [
@@ -56,7 +65,7 @@ Maai.study = (() => {
           ][this.pass];
         case "waiting":
           return this.pass === 0
-            ? verbs[this.index] + " · Pulsa " + name
+            ? verb + " · Pulsa " + name
             : "¿Qué movimiento sigue?";
         case "mistake":
           return "Tocaba " + name + " · Vuelve a probar.";
@@ -143,7 +152,8 @@ Maai.study = (() => {
   }
 
   class Study {
-    constructor(slow = false, ai = false) {
+    constructor(slow = false, ai = false, calm = false) {
+      this.calm = calm;
       this.ai = ai;
       this.hanmi = ai ? "Ai hanmi" : "Gyaku hanmi";
       this.phases = ai ? aiPhases : phases;
@@ -216,14 +226,39 @@ Maai.study = (() => {
         (this.guide ? " · " + guides[this.guide] : "")
       );
     }
+    get angles() {
+      if (this.view < 0) return this.manual;
+      if (this.ai && this.view === 0)
+        return this.calm ? [318, 17] : aiAngle(this.frame);
+      return this.views[this.view].slice(1);
+    }
+    get yaw() {
+      return Math.round(this.angles[0]) % 360;
+    }
+    get pitch() {
+      return Math.round(this.angles[1]);
+    }
     preset(index) {
       this.view = index;
-      [, this.yaw, this.pitch] = this.views[index];
     }
     orbit(yaw, pitch) {
       this.view = -1;
-      this.yaw = ((Math.round(yaw) % 360) + 360) % 360;
-      this.pitch = clamp(Math.round(pitch), 5, 90);
+      this.manual = [
+        ((Math.round(yaw) % 360) + 360) % 360,
+        clamp(Math.round(pitch), 5, 90),
+      ];
+    }
+    restoreCamera({ view, yaw, pitch }) {
+      // Older notes refer to fixed presets by index. Preserve the recorded
+      // angle even when a new preset or a tracking shot replaces that index.
+      this.preset(view);
+      if (view < 0) return this.orbit(yaw, pitch);
+      if (this.yaw === yaw && this.pitch === pitch) return;
+      const match = this.views.findIndex(
+        ([, y, p], i) => i > 0 && y === yaw && p === pitch,
+      );
+      if (match >= 0) this.preset(match);
+      else this.orbit(yaw, pitch);
     }
     seek(n) {
       this.running = false;
@@ -265,21 +300,19 @@ Maai.study = (() => {
             Object.assign(this, view);
             this.seek(frame);
           } else {
-            const { frame, guide, zoom, mirror, yaw, pitch, view, speed } =
-              this;
+            const { frame, guide, zoom, mirror, manual, view, speed } = this;
             this.returnView = {
               frame,
               guide,
               zoom,
               mirror,
-              yaw,
-              pitch,
+              manual,
               view,
               speed,
             };
             this.guide = this.zoom = 0;
             this.preset(0);
-            this.trial = new Rehearsal();
+            this.trial = new Rehearsal(this.ai);
             this.seek(0);
           }
           return;
@@ -335,5 +368,16 @@ Maai.study = (() => {
       else this.time = next;
     }
   }
-  return { Study, views, aiViews, guides, zooms, speeds, modes, pad, glyph };
+  return {
+    Study,
+    views,
+    aiViews,
+    aiAngle,
+    guides,
+    zooms,
+    speeds,
+    modes,
+    pad,
+    glyph,
+  };
 })();

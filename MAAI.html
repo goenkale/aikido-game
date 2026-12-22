@@ -5836,7 +5836,10 @@ Maai.rig = (() => {
     return { forward, right, up: cross(right, forward) };
   }
   const thigh = 44,
-    shin = 43;
+    shin = 43,
+    upperArm = 32,
+    forearm = 27,
+    hand = 7;
   // During a rise the pelvis can turn while one knee bears the weight.
   // Project its preferred contact back onto the IK circle, preserving both bones.
   function plantKnee(leg, target, weight) {
@@ -5844,8 +5847,59 @@ Maai.rig = (() => {
     const pole = sub(lerp(leg.knee, target, weight), leg.root);
     leg.knee = bend(leg.root, leg.ankle, pole, thigh, shin);
   }
-  function body([x, y, z, yaw, pitch, roll, look, nod], feet, twist = 0) {
+  // Swing the two bones into line as the back foot leaves the floor.
+  // Keep the foot attached at the ankle and let its toe follow the lift.
+  function extendLeg(leg, axis, weight) {
+    if (!weight) return;
+    const turn = (a, b) => unit(lerp(unit(sub(b, a)), axis, weight));
+    const knee = add(leg.root, turn(leg.root, leg.knee), thigh);
+    const ankle = add(knee, turn(leg.knee, leg.ankle), shin);
+    leg.toe = add(leg.toe, sub(ankle, leg.ankle));
+    leg.lift = leg.toe[1] - 4;
+    leg.knee = knee;
+    leg.ankle = ankle;
+  }
+  // With the hand planted, intersect both arm segments with the plane of
+  // the resting elbow. The wrist stays put as the shoulder comes down.
+  function plantElbow(arm, side, weight) {
+    if (!weight) return;
+    const { shoulder, wrist, elbow } = arm;
+    const h = 8;
+    const level = ([x, , z]) => [x, h, z];
+    const radius = (p, r) => Math.sqrt(Math.max(0, r * r - (p[1] - h) ** 2));
+    const target = bend(
+      level(shoulder),
+      level(wrist),
+      side,
+      radius(shoulder, upperArm),
+      radius(wrist, forearm),
+    );
+    arm.elbow = bend(
+      shoulder,
+      wrist,
+      sub(lerp(elbow, target, weight), shoulder),
+      upperArm,
+      forearm,
+    );
+  }
+  function body(
+    [x, y, z, yaw, pitch, roll, look, nod],
+    feet,
+    twist = 0,
+    spineTurn = 0,
+  ) {
     const basis = axes(yaw, pitch, roll);
+    if (spineTurn) {
+      // Turn the shoulders around the spine without tipping the hips.
+      // In a forward fall this lets the free shoulder approach the mat.
+      const a = spineTurn * rad;
+      basis.right = add(
+        mul(basis.right, Math.cos(a)),
+        basis.forward,
+        Math.sin(a),
+      );
+      basis.forward = cross(basis.up, basis.right);
+    }
     const hip = [x, y, z],
       chest = add(hip, basis.up, 51);
     const skull = axes(yaw + look, nod);
@@ -5883,17 +5937,15 @@ Maai.rig = (() => {
     );
     return { ankle, toe, yaw, tilt, lift };
   }
-  function arm(actor, i, palm, pole, grip = 0, brace = 0, ahead) {
+  function arm(actor, i, palm, pole, grip = 0, brace = 0, braceAxis) {
     const shoulder = actor.shoulders[i];
-    let elbow = bend(shoulder, palm, pole, 32, 34);
-    let wrist = lerp(elbow, palm, 27 / 34);
+    let elbow = bend(shoulder, palm, pole, upperArm, forearm + hand);
+    let wrist = lerp(elbow, palm, forearm / (forearm + hand));
     if (brace > 0) {
       // As the support hand plants, flex at the wrist, not through the mat.
-      const palmAxis = unit(
-        lerp(unit(sub(palm, wrist)), add(ahead, up, -0.32), brace),
-      );
-      wrist = add(palm, palmAxis, -7);
-      elbow = bend(shoulder, wrist, pole, 32, 27);
+      const palmAxis = unit(lerp(unit(sub(palm, wrist)), braceAxis, brace));
+      wrist = add(palm, palmAxis, -hand);
+      elbow = bend(shoulder, wrist, pole, upperArm, forearm);
     }
     return (actor.arms[i] = { shoulder, elbow, wrist, palm, grip });
   }
@@ -5947,6 +5999,8 @@ Maai.rig = (() => {
     axes,
     body,
     plantKnee,
+    plantElbow,
+    extendLeg,
     foot,
     arm,
   };
@@ -5972,13 +6026,17 @@ Maai.ikkyo = (() => {
     direction,
     body,
     plantKnee,
+    plantElbow,
+    extendLeg,
     foot,
     arm,
   } = Maai.rig;
   const fps = 30,
     last = 324;
   // start, representative frame for review, name and a question for the instructor
-  const phases = [
+  const markers = (rows) =>
+    rows.map(([start, mark, name, note]) => ({ start, mark, name, note }));
+  const phases = markers([
     [0, 0, "Kamae", "¿Cómo ves la guardia y la distancia inicial?"],
     [15, 37, "Katatedori", "¿Se cierra la mano sobre la muñeca adecuada?"],
     [43, 58, "Irimi", "¿El atemi de la mano libre dirige la atención de uke?"],
@@ -5992,19 +6050,35 @@ Maai.ikkyo = (() => {
     [112, 134, "Descenso", "¿Cuándo reciben el peso la mano y las rodillas?"],
     [154, 173, "Osae", "¿Dónde quedan la muñeca, el codo y las rodillas?"],
     [195, 266, "Zanshin", "¿Hay espacio y atención al soltar y levantarse?"],
-  ].map(([start, mark, name, note]) => ({ start, mark, name, note }));
+  ]);
 
-  const aiQuestions = [
-    "¿Adelantan ambos el pie del mismo lado?",
-    "¿Cómo ves el agarre cruzado de la muñeca?",
-    "¿Entra tori al elevar la mano que recibe el agarre?",
-    "¿Acompaña la mano libre al codo en el desequilibrio?",
-    "¿Cómo guía la cadera el giro y el descenso del brazo?",
-  ];
-  const aiPhases = phases.map((p, i) => ({
-    ...p,
-    note: aiQuestions[i] ?? p.note,
-  }));
+  const aiPhases = markers([
+    [0, 0, "Kamae", "¿Adelantan ambos el pie del mismo lado?"],
+    [15, 37, "Katatedori", "¿Cómo ves el agarre cruzado de la muñeca?"],
+    [43, 58, "Irimi", "¿Entra tori al elevar la mano que recibe el agarre?"],
+    [65, 75, "Kuzushi", "¿Acompaña la mano libre al codo en el desequilibrio?"],
+    [83, 99, "Ikkyo", "¿Cómo guía la cadera el giro y el descenso del brazo?"],
+    [
+      103,
+      114,
+      "Irimi II",
+      "¿Entra tori con la pierna de atrás y todo el cuerpo?",
+    ],
+    [
+      126,
+      134,
+      "Control",
+      "¿Queda tori erguido con ambas manos a la altura de la cadera?",
+    ],
+    [
+      140,
+      151,
+      "Descenso",
+      "¿Cómo lleva tori a uke al suelo sin soltar muñeca ni codo?",
+    ],
+    [165, 173, "Osae", phases[6].note],
+    [195, 266, "Zanshin", phases[7].note],
+  ]);
 
   // Frames in which a closed grasp precedes the prepared entry.
   const entry = { start: 33, end: phases[2].start };
@@ -6048,11 +6122,13 @@ Maai.ikkyo = (() => {
 
   const toriKnee = rest(0, -37, 10, 25).slice(1);
   const ukeKnee = rest(0, 19, 10, -43).slice(1);
+  // Uke pivots over the knee on the free side during the second irimi.
+  const supportKnee = rest(0, 17.33, 8.75, -43.26).slice(1);
 
   // Ai hanmi is authored left to left so both entries end on the same
   // controlled arm. The default review reflects it to a right-handed grip.
   // Replace only the indicated keys, then interpolate the whole track once.
-  // This keeps a single arc through the turn and the shared descent.
+  // This keeps a single arc through the turn and into the shared pin.
   function approach(aiKeys, keys) {
     const gyaku = track(keys);
     const same = track([
@@ -6070,6 +6146,16 @@ Maai.ikkyo = (() => {
       [60, -39, 79, 10, 5, 7, 0, -10, 5],
       [75, -30, 85, 9, 1, 6, -3, -9, 0],
       [86, -26, 83, 6, -8, 8, -2, -4, 7],
+      [96, -13, 82, -5, -21, 8, 0, 0, 5],
+      // The hips follow the passing foot. Finish upright, then kneel.
+      rest(105, -57, 80, -75, -43, 6, 0, -1, 22),
+      rest(116, -58, 78, -50, -52, 4, 0, -1, 30),
+      rest(124, -58, 79, -32, -57, 2, 0, 0, 33),
+      rest(130, -58, 81, -24, -60, 0, 0, 0, 35),
+      rest(139, -58, 81, -24, -60, 0, 0, 0, 35),
+      rest(146, -57, 67, -16, -60, 15, 0, 0, 40),
+      rest(156, -57, 44, -12, -60, 39, 0, 0, 51),
+      rest(168, -57, 30, -12, -60, 46, 0, 0, 53),
     ],
     uke: [
       [43, 51, 86, 0, 203, 5, 0, -23, 5],
@@ -6077,18 +6163,64 @@ Maai.ikkyo = (() => {
       [75, 56, 87, -2, 210, -5, 10, -22, -4],
       [86, 57, 85, -8, 222, -1, 10, -19, 4],
       [96, 60, 82, -17, 242, 10, 9, -17, 15],
+      rest(105, -1, 77, -39, 278, 33, 5, -4, 30),
+      rest(116, 0, 65, -35, 294, 63, 3, 0, 51),
+      rest(124, 0, 55, -34, 300, 88, 0, 0, 72),
+      // The hip travels around the same knee while uke folds to the mat.
+      rest(130, 0, 51, -33.42, 300, 94, 0, 0, 82),
+      rest(139, 0, 51, -33.42, 300, 94, 0, 0, 82),
+      rest(142, 0, 50.35, -31.12, 300, 94, 0, 0, 84),
+      rest(146, 0, 46, -21, 300, 94, 0, 0, 85),
+      rest(151, 0, 37, -10.35, 300, 93, 0, 0, 86),
+      rest(156, 0, 26, -3.45, 300, 92, 0, 0, 88),
+      rest(161, 0, 16, -0.5, 300, 91, 0, 0, 90),
+      rest(167, 0, 12, 0, 300, 90, 0, 0, 90),
     ],
     leadFoot: [
       [0, -45, -11, 0, 0, 0],
       [60, -45, -11, 0, 0, 0],
       [69, -33, -18, -24, 8, 6],
       [79, -21, -25, -44, 0, 0],
+      [111, -21, -25, -44, 0, 0],
+      [120, -21, -25, -44, 24, 0],
+      step(125, -74, -61, -55, 16, 6),
+      step(130, -70, -51, -60, 0, 0),
+      step(139, -70, -51, -60, 0, 0),
+      step(146, -70, -51, -60, 38, 0),
+      step(155, -70, -51, -60, 114, 0),
+      step(165, -70, -51, -60, 176, 0),
     ],
     rearFoot: [
       [0, -95, 11, 53, 0, 0],
       [42, -95, 11, 53, 0, 0],
       [51, -51, 28, 21, 8, 7],
       [60, -9, 28, 0, 0, 0],
+      [81, -9, 28, 0, 0, 0],
+      [94, -9, 28, -34, 0, 0],
+      [100, -11, 12, -51, 15, 4],
+      step(110, -45, -52, -57, 10, 7),
+      step(120, -44, 2, -60, 0, 0),
+      step(141, -44, 2, -60, 0, 0),
+      step(148, -44, -23, -60, 40, 5),
+      step(155, -44, -51, -60, 123, 0),
+      step(162, -44, -51, -60, 157, 0),
+      step(168, -44, -51, -60, 176, 0),
+    ],
+    raisedFoot: [
+      [110, 32, 14, 300, 82, 0],
+      [116, 32, 14, 300, 100, 0],
+      step(123, -12, -98, 300, 103, 6),
+      step(132, -13, -119, 300, 175, 12),
+      step(139, -13, -119, 300, 175, 0),
+      step(163, -13, -120, 300, 176, 0),
+    ],
+    supportingFoot: [
+      [98, 89, -45, 287, 0, 0],
+      step(103, 14, -28, 294, 43, 4),
+      step(108, 17, -66, 298, 80, 7),
+      step(113, 15, -104, 300, 134, 3),
+      step(116, 13, -120, 300, 176, 0),
+      step(150, 13, -120, 300, 176, 0),
     ],
     palm: [
       [33, -13, 107, 3],
@@ -6097,6 +6229,13 @@ Maai.ikkyo = (() => {
       [75, 7, 148, 4],
       [86, 10, 142, -1],
       [97, 15, 126, -17],
+      rest(108, -62, 104, -32),
+      rest(117, -72, 88, -13),
+      rest(130, -74.7, 77, 6),
+      rest(139, -74.7, 77, 6),
+      rest(146, -77, 59, 25),
+      rest(157, -80, 23, 49),
+      rest(168, -82, 6, 56),
     ],
     elbow: [
       [0, 0, -1, 0.3],
@@ -6106,6 +6245,19 @@ Maai.ikkyo = (() => {
       [86, 0, 0.95, 0.8],
       [96, 0.15, 1, 0.6],
       [103, 0.3, 1, 0.25],
+      [115, 0, 1, 0.4],
+      [124, 0, 0.51, 1],
+      [130, 0, 0.26, 1],
+      [139, 0, 0.26, 1],
+      [158, 0, 0.12, 1],
+    ],
+    freePalm: [
+      rest(110, 17, 60, 37),
+      rest(116, 20, 38, 50),
+      rest(121, 24, 16, 59),
+      rest(126, 28, 4.5, 62),
+      rest(150, 28, 4.5, 62),
+      rest(165, 27, 5, 70),
     ],
   };
 
@@ -6214,7 +6366,7 @@ Maai.ikkyo = (() => {
     ]),
   ];
   const uFeet = [
-    track([
+    approach(aiEntry.raisedFoot, [
       [0, 76, 11, 180, 0, 0],
       [11, 76, 11, 180, 0, 0],
       [18, 47, 14, 180, 0, 6],
@@ -6234,7 +6386,7 @@ Maai.ikkyo = (() => {
       step(292, 0, -46, 210, 10, 5),
       step(300, 9, -46, 210, 0, 0),
     ]),
-    track([
+    approach(aiEntry.supportingFoot, [
       [0, 126, -11, 230, 0, 0],
       [18, 126, -11, 230, 0, 0],
       [26, 126, -11, 230, 25, 0],
@@ -6312,15 +6464,21 @@ Maai.ikkyo = (() => {
   ]);
   // Offset of tori's palm on the outside of the sleeve. The palm
   // passes from below uke's upper arm to the top as the elbow turns.
-  const roll = track([
-    [57, -1, -0.5, 0.5],
-    [75, -1, -0.8, 0.6],
-    [89, -1, 0, 1],
-    [103, -0.4, 0.6, 1],
-    [128, 0, 1, 0.5],
-    [153, 0, 1, 0],
-  ]);
-  const support = track([
+  const roll = approach(
+    [
+      [130, 0, 1, 0.4],
+      [139, 0, 1, 0.4],
+    ],
+    [
+      [57, -1, -0.5, 0.5],
+      [75, -1, -0.8, 0.6],
+      [89, -1, 0, 1],
+      [103, -0.4, 0.6, 1],
+      [128, 0, 1, 0.5],
+      [153, 0, 1, 0],
+    ],
+  );
+  const support = approach(aiEntry.freePalm, [
     rest(121, 33, 5, 46),
     rest(139, 33, 5, 46),
     rest(157, 27, 5, 70),
@@ -6357,11 +6515,28 @@ Maai.ikkyo = (() => {
       tori(f, ai),
       tFeet.map((fn) => foot(fn(f, ai))),
     );
+    const fall = ai ? ramp(f, 104, 128) * (1 - ramp(f, 139, 166)) : 0;
     const u = body(
       uke(f, ai),
-      uFeet.map((fn) => foot(fn(f))),
-      72 * ramp(f, 126, 150) * (1 - ramp(f, 196, 219)),
+      uFeet.map((fn) => foot(fn(f, ai))),
+      72 *
+        (ai ? ramp(f, 113, 144) : ramp(f, 126, 150)) *
+        (1 - ramp(f, 196, 219)),
+      44 * fall,
     );
+    if (ai) {
+      plantKnee(
+        u.legs[1],
+        supportKnee,
+        ramp(f, 116, 130) * (1 - ramp(f, 158, 168)),
+      );
+      // Straighten the opposite leg behind the hip, clear of the mat.
+      extendLeg(
+        u.legs[0],
+        mul(forward, -1),
+        ramp(f, 116, 132) * (1 - ramp(f, 139, 165)),
+      );
+    }
     // Each partner brings the left foot forward over a planted right knee
     // before rising. Release the anchor as the weight reaches the sole.
     plantKnee(t.legs[1], toriKnee, ramp(f, 204, 216) * (1 - ramp(f, 237, 245)));
@@ -6374,26 +6549,36 @@ Maai.ikkyo = (() => {
     const engaged = ramp(f, 22, 33) * (1 - ramp(f, 219, 241));
     const uPalm = lerp(guard(u, 0, [45, -30, -15]), contact(f, ai), engaged);
     const active = arm(u, 0, uPalm, pole(f, ai), grip);
+    const flat = ai ? ramp(f, 115, 126) * (1 - ramp(f, 150, 167)) : 0;
     const hand = lerp(
       guard(u, 1, free(f)),
-      support(f),
-      ramp(f, 107, 130) * (1 - ramp(f, 218, 244)),
+      support(f, ai),
+      (ai ? ramp(f, 101, 110) : ramp(f, 107, 130)) * (1 - ramp(f, 218, 244)),
     );
-    arm(
+    const supportArm = arm(
       u,
       1,
       hand,
       lerp(
         add(mul(u.basis.right, 0.65), [0, -1, 0.8]),
         add(right, forward, -0.5),
-        ramp(f, 121, 147) * (1 - ramp(f, 202, 230)),
+        (ai ? ramp(f, 111, 137) : ramp(f, 121, 147)) * (1 - ramp(f, 202, 230)),
       ),
       0,
-      ramp(f, 121, 129) * (1 - ramp(f, 140, 152)) +
+      (ai ? flat : ramp(f, 121, 129) * (1 - ramp(f, 140, 152))) +
         ramp(f, 196, 209) * (1 - ramp(f, 217, 225)),
-      forward,
+      // Ease from a bent wrist to a nearly horizontal palm on landing.
+      add(forward, up, -0.32 + 0.23 * flat),
     );
-    const direct = add(active.elbow, unit(roll(f)), 11);
+    if (flat) {
+      supportArm.flat = flat;
+      plantElbow(
+        supportArm,
+        right,
+        ramp(f, 128, 131) * (1 - ramp(f, 150, 165)),
+      );
+    }
+    const direct = add(active.elbow, unit(roll(f, ai)), 11);
     const out = add(mul(t.basis.right, 0.55), [0, -1, 0]);
     const left = add(mul(t.basis.right, -0.55), [0, -1, 0]);
     // Once both controls are established, the free positions only
@@ -6428,13 +6613,16 @@ Maai.ikkyo = (() => {
       hold,
     );
     arm(t, 0, guide, left, hold);
-    arm(
+    const elbowHand = arm(
       t,
       1,
       lerp(lead, direct, control),
       add(out, t.basis.right, 1.4 * ramp(f, 87, 98) * (1 - ramp(f, 104, 116))),
       0.5 * control,
     );
+    // Cup the outside of the sleeve as the straightening arm comes down.
+    if (ai && f > 99 && f < 168)
+      elbowHand.sleeve = ramp(f, 99, 114) * (1 - ramp(f, 154, 168));
     return {
       t: reflected ? reflect(t) : t,
       u: reflected ? reflect(u) : u,
@@ -6668,11 +6856,29 @@ Maai.kimono = (() => {
   // Three joints per finger follow the other forearm, so that closing
   // a grip seen from above still reads as a grip in the side view.
   function fingers(pen, arm, side, basis, face, target) {
-    const { palm, grip } = arm;
+    const { palm, grip, flat = 0 } = arm;
     const finger = place(palm, basis);
     let wrap = 0,
       arc;
-    if (target && grip) {
+    if (arm.sleeve) {
+      // The thumb and fingertips straddle the fabric at the elbow.
+      // Keep them outside the sleeve when the forearm rotates down.
+      const axis = unit(sub(target.wrist, target.shoulder));
+      const offset = sub(palm, target.elbow);
+      const tangent = unit(cross(axis, offset));
+      const radial = cross(tangent, axis);
+      wrap = arm.sleeve;
+      arc = (d, a) =>
+        add(
+          add(
+            add(target.elbow, axis, dot(offset, axis) - side * d),
+            radial,
+            11 * Math.cos(a * 0.39),
+          ),
+          tangent,
+          side * 11 * Math.sin(a * 0.39),
+        );
+    } else if (target && grip) {
       const offset = sub(palm, target.wrist);
       wrap = grip * (1 - ramp(norm(offset), 6, 11));
       const axis = unit(sub(target.wrist, target.elbow));
@@ -6694,7 +6900,11 @@ Maai.kimono = (() => {
       const base = curved(finger(d, 1, 0), d, 0.42);
       const joint = curved(finger(d, 3 + grip * 2, grip * -1.5), d, 1.14);
       const end = curved(
-        finger(d * (1.15 - grip * 0.25), l - grip * 5, -1 - grip * 4.8),
+        finger(
+          d * (1.15 - grip * 0.25 + 0.16 * flat),
+          l - grip * 5,
+          -1 - grip * 4.8 - 1.6 * flat,
+        ),
         d,
         2.1,
       );
@@ -6703,7 +6913,11 @@ Maai.kimono = (() => {
       pen.tube(joint, end, 1.3, 1.15, face, basis.right, 6);
       if (wrap > 0.01) pen.tube(end, tip, 1.15, 1, face, basis.right, 5);
     }
-    const thumb = curved(finger(-side * 5, 4 - grip * 3, -3), -2, -1.7);
+    const thumb = curved(
+      finger(-side * (5 + 2.2 * flat), 4 - grip * 3, -3 + 0.36 * flat),
+      -2,
+      -1.7,
+    );
     pen.tube(finger(-side * 3, -1, 0), thumb, 1.9, 1.45, face, basis.right, 6);
   }
 
@@ -6880,16 +7094,25 @@ Maai.kimono = (() => {
         10,
       );
       seam();
-      const hand = section(wrist, palm, right);
+      // As the free arm receives the fall, turn the back of the hand up.
+      // The thumb stays on the inside on either side of the mirrored pose.
+      const flat = arms[i].flat ?? 0;
+      const hand = section(
+        wrist,
+        palm,
+        flat ? lerp(right, unit(cross(sub(palm, wrist), up)), flat) : right,
+      );
       tube(wrist, palm, 3.5, 4.3, face, hand.right);
-      bulb(palm, hand, 4.6, 4.8, 2.9, face, 8);
+      bulb(palm, hand, 4.6, 4.8, 2.9 + 1.6 * flat, face, 8);
       const contactSide = pose.ukeSide;
       const target =
         i === contactSide
           ? partner
             ? pose.t.arms[pose.toriSide]
             : pose.u.arms[i]
-          : null;
+          : arms[i].sleeve
+            ? pose.u.arms[contactSide]
+            : null;
       fingers(pen, arms[i], s, hand, face, target);
     }
 
@@ -7171,11 +7394,15 @@ Maai.tatami = (() => {
     }
     shadow(a.hip, 37, "#49203638");
     for (const l of a.legs) {
-      shadow(lerp(l.ankle, l.toe, 0.4), 16, "#47223b52");
+      shadow(
+        lerp(l.ankle, l.toe, 0.4),
+        16,
+        l.lift > 22 ? "#47223b25" : "#47223b52",
+      );
       if (l.lift < 3) shadow(l.toe, 8, "#3e213c81");
       if (l.knee[1] < 16) shadow(l.knee, 15, "#4c203b73");
     }
-    if (a.hip[1] < 45) {
+    if (a.hip[1] < 45 || a.arms.some((arm) => arm.flat)) {
       for (const pt of [
         a.chest,
         a.head,
@@ -7204,7 +7431,7 @@ Maai.tatami = (() => {
 "use strict";
 Maai.study = (() => {
   const { fps, phases, aiPhases, last, entry } = Maai.ikkyo;
-  const { clamp } = Maai.rig;
+  const { clamp, ramp } = Maai.rig;
   const views = [
     ["Oblicua", 203, 22],
     ["Perfil", 0, 10],
@@ -7216,9 +7443,16 @@ Maai.study = (() => {
   const aiViews = [
     ["Oblicua", 15, 24],
     ["Perfil", 180, 12],
+    ["Lateral", 88, 14],
     ["Frontal", 144, 27],
     views[3],
   ];
+  // Stay on tori's side through the step. The other presets (including
+  // the view from uke's free arm) and manual orbits stay fixed.
+  function aiAngle(f) {
+    const turn = ramp(f, 80, 114) * (1 - ramp(f, 143, 180));
+    return [(375 - 57 * turn) % 360, 24 - 7 * turn];
+  }
   const guides = ["Guías", "Apoyos", "Contacto", "Rastro"];
   const zooms = ["General", "Manos", "Pies"];
   const modes = ["Continuo", "Por fases", "Bucle fase", "Bucle todo"];
@@ -7231,7 +7465,8 @@ Maai.study = (() => {
   // This rehearsal has no access to the campaign save. Guided and
   // unprompted passes precede a timed single-key trial in the same visit.
   class Rehearsal {
-    constructor() {
+    constructor(ai) {
+      this.ai = ai;
       this.pass = 0;
       this.restart();
     }
@@ -7250,6 +7485,7 @@ Maai.study = (() => {
     }
     get hint() {
       const name = glyph[this.expected];
+      const verb = this.ai && this.index === 2 ? "Irimi II" : verbs[this.index];
       switch (this.state) {
         case "ready":
           return [
@@ -7259,7 +7495,7 @@ Maai.study = (() => {
           ][this.pass];
         case "waiting":
           return this.pass === 0
-            ? verbs[this.index] + " · Pulsa " + name
+            ? verb + " · Pulsa " + name
             : "¿Qué movimiento sigue?";
         case "mistake":
           return "Tocaba " + name + " · Vuelve a probar.";
@@ -7346,7 +7582,8 @@ Maai.study = (() => {
   }
 
   class Study {
-    constructor(slow = false, ai = false) {
+    constructor(slow = false, ai = false, calm = false) {
+      this.calm = calm;
       this.ai = ai;
       this.hanmi = ai ? "Ai hanmi" : "Gyaku hanmi";
       this.phases = ai ? aiPhases : phases;
@@ -7419,14 +7656,39 @@ Maai.study = (() => {
         (this.guide ? " · " + guides[this.guide] : "")
       );
     }
+    get angles() {
+      if (this.view < 0) return this.manual;
+      if (this.ai && this.view === 0)
+        return this.calm ? [318, 17] : aiAngle(this.frame);
+      return this.views[this.view].slice(1);
+    }
+    get yaw() {
+      return Math.round(this.angles[0]) % 360;
+    }
+    get pitch() {
+      return Math.round(this.angles[1]);
+    }
     preset(index) {
       this.view = index;
-      [, this.yaw, this.pitch] = this.views[index];
     }
     orbit(yaw, pitch) {
       this.view = -1;
-      this.yaw = ((Math.round(yaw) % 360) + 360) % 360;
-      this.pitch = clamp(Math.round(pitch), 5, 90);
+      this.manual = [
+        ((Math.round(yaw) % 360) + 360) % 360,
+        clamp(Math.round(pitch), 5, 90),
+      ];
+    }
+    restoreCamera({ view, yaw, pitch }) {
+      // Older notes refer to fixed presets by index. Preserve the recorded
+      // angle even when a new preset or a tracking shot replaces that index.
+      this.preset(view);
+      if (view < 0) return this.orbit(yaw, pitch);
+      if (this.yaw === yaw && this.pitch === pitch) return;
+      const match = this.views.findIndex(
+        ([, y, p], i) => i > 0 && y === yaw && p === pitch,
+      );
+      if (match >= 0) this.preset(match);
+      else this.orbit(yaw, pitch);
     }
     seek(n) {
       this.running = false;
@@ -7468,21 +7730,19 @@ Maai.study = (() => {
             Object.assign(this, view);
             this.seek(frame);
           } else {
-            const { frame, guide, zoom, mirror, yaw, pitch, view, speed } =
-              this;
+            const { frame, guide, zoom, mirror, manual, view, speed } = this;
             this.returnView = {
               frame,
               guide,
               zoom,
               mirror,
-              yaw,
-              pitch,
+              manual,
               view,
               speed,
             };
             this.guide = this.zoom = 0;
             this.preset(0);
-            this.trial = new Rehearsal();
+            this.trial = new Rehearsal(this.ai);
             this.seek(0);
           }
           return;
@@ -7538,7 +7798,18 @@ Maai.study = (() => {
       else this.time = next;
     }
   }
-  return { Study, views, aiViews, guides, zooms, speeds, modes, pad, glyph };
+  return {
+    Study,
+    views,
+    aiViews,
+    aiAngle,
+    guides,
+    zooms,
+    speeds,
+    modes,
+    pad,
+    glyph,
+  };
 })();
 </script>
     <script>
@@ -7603,8 +7874,10 @@ Maai.lab = (() => {
           }
           if (l.knee[1] <= 11) marker(p, project(l.knee), c, 4);
         }
-        for (const b of a.arms)
+        for (const b of a.arms) {
           if (b.palm[1] < 7) marker(p, project(b.palm), c, 4);
+          if (b.flat && b.elbow[1] <= 9) marker(p, project(b.elbow), c, 4);
+        }
       }
       tag(157, 43, "Tori · Uke", ivory);
       diamond(p, 122, 43, gold, 3);
@@ -7668,14 +7941,13 @@ Maai.lab = (() => {
   // While paused, hovering controls need not rasterize the scene again.
   let buffer, previous;
   function paintScene(p, s) {
-    const key = [s.ai, s.frame, s.mirror, s.yaw, s.pitch, s.guide, s.zoom].join(
-      "/",
-    );
+    const angles = s.angles;
+    const key = [s.ai, s.frame, s.mirror, ...angles, s.guide, s.zoom].join("/");
     if (!buffer) buffer = Maai.pixel.surface();
     if (key !== previous) {
       const pen = Maai.pixel.pens(buffer.getContext("2d"));
       const frame = pose(s.frame, s.mirror, s.ai);
-      const cam = camera(frame, s.yaw, s.pitch, s.zoom);
+      const cam = camera(frame, ...angles, s.zoom);
       scene(pen, frame, cam);
       overlay(pen, frame, s.guide, cam);
       previous = key;
@@ -7743,17 +8015,20 @@ Maai.lab = (() => {
     box(0, 29, 97, 194, "#1b1128c2");
     text(p, trial ? "ENSAYO" : "EXPERIMENTAL", 12, 38, gold, "left", 1, 1);
     box(10, 51, 78, 1, "#74404b");
+    const spacing = s.ai ? 17 : 21;
+    const height = spacing - 2,
+      mid = Math.floor(height / 2);
     line(12, 65, 12, 211, "#865555");
     for (let i = 0; i < phases.length; i++) {
-      const y = 55 + i * 21;
+      const y = 55 + i * spacing;
       const current = s.index === i,
         id = "phase" + i;
-      if (current) brush(p, 6, y, 86, 19);
-      else if (!trial && app.hover === id) box(3, y, 92, 19, "#542139");
+      if (current) brush(p, 6, y, 86, height);
+      else if (!trial && app.hover === id) box(3, y, 92, height, "#542139");
       diamond(
         p,
         13,
-        y + 9,
+        y + mid,
         current ? ivory : i < s.index ? gold : "#95555a",
         current ? 4 : 2,
       );
@@ -7761,13 +8036,13 @@ Maai.lab = (() => {
         p,
         phases[i].name,
         23,
-        y + 6,
+        y + mid - 3,
         current ? ivory : soft,
         "left",
         1,
         Number(current),
       );
-      if (!trial) area(id, 0, y, 99, 21);
+      if (!trial) area(id, 0, y, 99, spacing);
     }
     box(0, 223, 512, 65, "#170f24");
     box(0, 223, 512, 1, "#af5a48");
@@ -7781,7 +8056,7 @@ Maai.lab = (() => {
         if (trial.pass === 2) {
           if (s.frame >= entry.start && s.frame < entry.end) {
             const frame = pose(s.frame, s.mirror, s.ai);
-            const cam = camera(frame, s.yaw, s.pitch, s.zoom);
+            const cam = camera(frame, ...s.angles, s.zoom);
             const a = cam.project(frame.t.arms[frame.toriSide].wrist);
             if (a[0] > 115 && a[0] < 498 && a[1] > 44 && a[1] < 208)
               marker(p, a, mint, 12);
@@ -7934,7 +8209,7 @@ Maai.notes = (() => {
   // The instructor's comments are private to this browser. Individual
   // entries restore a camera and frame, never a gameplay or trial state.
   const cache = new Map();
-  function load(storage, key) {
+  function load(storage, key, views) {
     try {
       const data = JSON.parse(storage.getItem(key));
       if (Array.isArray(data))
@@ -7948,7 +8223,7 @@ Maai.notes = (() => {
               ["frame", 0, Maai.ikkyo.last],
               ["yaw", 0, 359],
               ["pitch", 5, 90],
-              ["view", -1, Maai.study.views.length - 1],
+              ["view", -1, views.length - 1],
               ["zoom", 0, Maai.study.zooms.length - 1],
               ["guide", 0, Maai.study.guides.length - 1],
             ].every(
@@ -7961,7 +8236,7 @@ Maai.notes = (() => {
   }
   function open(dialog, s, storage, redraw) {
     const key = s.ai ? "maai.ikkyo.ai.notes.1" : "maai.ikkyo.notes.1";
-    let entries = cache.get(key) ?? load(storage, key);
+    let entries = cache.get(key) ?? load(storage, key, s.views);
     cache.set(key, entries);
     const el = (name) => document.getElementById(name);
     const { frame, mirror, yaw, pitch, view, zoom, guide, reference } = s;
@@ -7969,7 +8244,18 @@ Maai.notes = (() => {
       result = el("note-result");
     const list = el("note-list"),
       save = el("save-note");
-    const index = entries.findIndex((e) => e.reference === reference);
+    // The instructor can still edit an earlier note if the same frame
+    // has acquired a new phase name or camera label.
+    const matches = (e) =>
+      e.reference === reference ||
+      (s.ai &&
+        e.frame === frame &&
+        e.mirror === mirror &&
+        e.yaw === yaw &&
+        e.pitch === pitch &&
+        e.zoom === zoom &&
+        e.guide === guide);
+    const index = entries.findIndex(matches);
     el("notes-title").textContent = "Ikkyo Omote · " + s.hanmi;
     el("note-frame").textContent = reference;
     result.textContent = "";
@@ -7996,13 +8282,11 @@ Maai.notes = (() => {
         go.onclick = () => {
           Object.assign(s, {
             mirror: entry.mirror,
-            yaw: entry.yaw,
-            pitch: entry.pitch,
-            view: entry.view,
             zoom: entry.zoom,
             guide: entry.guide,
           });
           s.seek(entry.frame);
+          s.restoreCamera(entry);
           dialog.close();
           redraw();
         };
@@ -8015,7 +8299,7 @@ Maai.notes = (() => {
           if (!window.confirm("¿Borrar la nota de " + entry.reference + "?"))
             return;
           entries = entries.filter((item) => item !== entry);
-          if (entry.reference === reference) {
+          if (matches(entry)) {
             field.value = "";
             save.textContent = "Guardar nota";
           }
@@ -8045,7 +8329,7 @@ Maai.notes = (() => {
         reference,
         text,
       };
-      const current = entries.findIndex((e) => e.reference === reference);
+      const current = entries.findIndex(matches);
       if (current < 0) entries.push(item);
       else entries[current] = item;
       entries.sort((a, b) => a.frame - b.frame);
@@ -8555,7 +8839,7 @@ Maai.game = (() => {
         g = this.level;
       if (!id) return;
       if ((id === "ai-hanmi" || id === "ikkyo") && this.screen === "home") {
-        this.study = new Maai.study.Study(d.slow, id === "ai-hanmi");
+        this.study = new Maai.study.Study(d.slow, id === "ai-hanmi", d.calm);
         this.go("lab");
         this.sound("select");
         return;
@@ -10008,11 +10292,17 @@ Maai.instrument = function () {
   // Never discard an open note, a rehearsal or a game in progress.
   function openLabLink(event) {
     const hash = event ? new URL(event.newURL).hash : window.location?.hash;
-    const link = hash?.match(/^#(ai-hanmi|ikkyo)(?:\/F(\d{3}))?$/);
+    const link = hash?.match(
+      /^#(ai-hanmi|ikkyo)(?:\/F(\d{3})(?:\/([a-z]+))?)?$/,
+    );
     if (!link) return;
-    const [, id, mark] = link;
+    const [, id, mark, angle] = link;
     const frame = Number(mark ?? 0);
-    if (frame > Maai.ikkyo.last) return;
+    const view = angle
+      ? Maai.study.aiViews.findIndex(([name]) => name.toLowerCase() === angle)
+      : 0;
+    if (frame > Maai.ikkyo.last || view < 0 || (angle && id !== "ai-hanmi"))
+      return;
     if (app.screen === "lab") {
       if (notes?.open || app.study.help || app.study.trial) {
         setLabAddress(new URL(event.oldURL).hash);
@@ -10021,9 +10311,12 @@ Maai.instrument = function () {
       if (app.study.id !== id) app.activate("back");
     }
     if (app.screen === "home") app.activate(id);
-    if (app.screen === "lab") app.study.seek(frame);
+    if (app.screen === "lab") {
+      if (app.study.ai) app.study.preset(view);
+      app.study.seek(frame);
+    }
   }
-  // Share the paused frame, never the contents of a private annotation.
+  // Share the paused frame and preset, never the contents of a private annotation.
   // Leave the address alone during playback, scrubbing and rehearsal.
   let lastLabHash;
   function syncLabLink() {
@@ -10033,7 +10326,10 @@ Maai.instrument = function () {
     if (s) {
       if (s.trial || s.running || inspection?.time) return;
       hash = "#" + s.id;
-      if (s.ai && s.frame) hash += "/F" + Maai.study.pad(s.frame);
+      if (s.ai && (s.frame || s.view > 0)) {
+        hash += "/F" + Maai.study.pad(s.frame);
+        if (s.view > 0) hash += "/" + s.viewName.toLowerCase();
+      }
     }
     // A paint can land between a same-document navigation and hashchange.
     // Only write on a change of the viewer, not every animation frame.

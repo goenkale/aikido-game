@@ -91,7 +91,10 @@ Maai.rig = (() => {
     return { forward, right, up: cross(right, forward) };
   }
   const thigh = 44,
-    shin = 43;
+    shin = 43,
+    upperArm = 32,
+    forearm = 27,
+    hand = 7;
   // During a rise the pelvis can turn while one knee bears the weight.
   // Project its preferred contact back onto the IK circle, preserving both bones.
   function plantKnee(leg, target, weight) {
@@ -99,8 +102,59 @@ Maai.rig = (() => {
     const pole = sub(lerp(leg.knee, target, weight), leg.root);
     leg.knee = bend(leg.root, leg.ankle, pole, thigh, shin);
   }
-  function body([x, y, z, yaw, pitch, roll, look, nod], feet, twist = 0) {
+  // Swing the two bones into line as the back foot leaves the floor.
+  // Keep the foot attached at the ankle and let its toe follow the lift.
+  function extendLeg(leg, axis, weight) {
+    if (!weight) return;
+    const turn = (a, b) => unit(lerp(unit(sub(b, a)), axis, weight));
+    const knee = add(leg.root, turn(leg.root, leg.knee), thigh);
+    const ankle = add(knee, turn(leg.knee, leg.ankle), shin);
+    leg.toe = add(leg.toe, sub(ankle, leg.ankle));
+    leg.lift = leg.toe[1] - 4;
+    leg.knee = knee;
+    leg.ankle = ankle;
+  }
+  // With the hand planted, intersect both arm segments with the plane of
+  // the resting elbow. The wrist stays put as the shoulder comes down.
+  function plantElbow(arm, side, weight) {
+    if (!weight) return;
+    const { shoulder, wrist, elbow } = arm;
+    const h = 8;
+    const level = ([x, , z]) => [x, h, z];
+    const radius = (p, r) => Math.sqrt(Math.max(0, r * r - (p[1] - h) ** 2));
+    const target = bend(
+      level(shoulder),
+      level(wrist),
+      side,
+      radius(shoulder, upperArm),
+      radius(wrist, forearm),
+    );
+    arm.elbow = bend(
+      shoulder,
+      wrist,
+      sub(lerp(elbow, target, weight), shoulder),
+      upperArm,
+      forearm,
+    );
+  }
+  function body(
+    [x, y, z, yaw, pitch, roll, look, nod],
+    feet,
+    twist = 0,
+    spineTurn = 0,
+  ) {
     const basis = axes(yaw, pitch, roll);
+    if (spineTurn) {
+      // Turn the shoulders around the spine without tipping the hips.
+      // In a forward fall this lets the free shoulder approach the mat.
+      const a = spineTurn * rad;
+      basis.right = add(
+        mul(basis.right, Math.cos(a)),
+        basis.forward,
+        Math.sin(a),
+      );
+      basis.forward = cross(basis.up, basis.right);
+    }
     const hip = [x, y, z],
       chest = add(hip, basis.up, 51);
     const skull = axes(yaw + look, nod);
@@ -138,17 +192,15 @@ Maai.rig = (() => {
     );
     return { ankle, toe, yaw, tilt, lift };
   }
-  function arm(actor, i, palm, pole, grip = 0, brace = 0, ahead) {
+  function arm(actor, i, palm, pole, grip = 0, brace = 0, braceAxis) {
     const shoulder = actor.shoulders[i];
-    let elbow = bend(shoulder, palm, pole, 32, 34);
-    let wrist = lerp(elbow, palm, 27 / 34);
+    let elbow = bend(shoulder, palm, pole, upperArm, forearm + hand);
+    let wrist = lerp(elbow, palm, forearm / (forearm + hand));
     if (brace > 0) {
       // As the support hand plants, flex at the wrist, not through the mat.
-      const palmAxis = unit(
-        lerp(unit(sub(palm, wrist)), add(ahead, up, -0.32), brace),
-      );
-      wrist = add(palm, palmAxis, -7);
-      elbow = bend(shoulder, wrist, pole, 32, 27);
+      const palmAxis = unit(lerp(unit(sub(palm, wrist)), braceAxis, brace));
+      wrist = add(palm, palmAxis, -hand);
+      elbow = bend(shoulder, wrist, pole, upperArm, forearm);
     }
     return (actor.arms[i] = { shoulder, elbow, wrist, palm, grip });
   }
@@ -202,6 +254,8 @@ Maai.rig = (() => {
     axes,
     body,
     plantKnee,
+    plantElbow,
+    extendLeg,
     foot,
     arm,
   };

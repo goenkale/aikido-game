@@ -31,17 +31,20 @@ const layer = surface(),
 const { box, grad } = p;
 const { pad } = Maai.study;
 
-// First run with a fixed view, then reverse angle for the hand-off and
-// overhead for the pin. The third take uses the opposite wrist.
+// Match the viewer on both sides. The slow pass cuts to the free arm
+// and supporting knee, then looks down at the pin.
 function take(pass, f) {
-  if (pass === 0 || pass === 2) return [...views[0], 0];
+  if (pass === 0 || pass === 2)
+    return ai ? [views[0][0], ...Maai.study.aiAngle(f), 0] : [...views[0], 0];
   if (ai) {
-    if (f < 20) return [...views[3], 0];
+    if (f < 20) return [...views.at(-1), 0];
     if (f < 65) return ["Agarre", 196, 25, 1];
     if (f < 91) return ["Codo", 180, 12, 1];
-    if (f < 112) return ["Giro", 330, 28, 1];
-    if (f < 154) return [...views[0], 0];
-    if (f < 225) return [...views[3], 0];
+    if (f < 103) return ["Giro", 330, 28, 1];
+    if (f < 126) return ["Paso", 314, 16, 0];
+    if (f < 145) return [...views[2], 0];
+    if (f < 165) return ["Bajada", 35, 26, 0];
+    if (f < 225) return [...views.at(-1), 0];
     return ["Salida", 40, 23, 0];
   }
   if (f < 20) return ["Perfil", 0, 10, 0];

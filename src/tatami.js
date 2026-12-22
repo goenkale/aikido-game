@@ -198,11 +198,15 @@ Maai.tatami = (() => {
     }
     shadow(a.hip, 37, "#49203638");
     for (const l of a.legs) {
-      shadow(lerp(l.ankle, l.toe, 0.4), 16, "#47223b52");
+      shadow(
+        lerp(l.ankle, l.toe, 0.4),
+        16,
+        l.lift > 22 ? "#47223b25" : "#47223b52",
+      );
       if (l.lift < 3) shadow(l.toe, 8, "#3e213c81");
       if (l.knee[1] < 16) shadow(l.knee, 15, "#4c203b73");
     }
-    if (a.hip[1] < 45) {
+    if (a.hip[1] < 45 || a.arms.some((arm) => arm.flat)) {
       for (const pt of [
         a.chest,
         a.head,

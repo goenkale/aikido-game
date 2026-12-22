@@ -38,11 +38,29 @@ Maai.kimono = (() => {
   // Three joints per finger follow the other forearm, so that closing
   // a grip seen from above still reads as a grip in the side view.
   function fingers(pen, arm, side, basis, face, target) {
-    const { palm, grip } = arm;
+    const { palm, grip, flat = 0 } = arm;
     const finger = place(palm, basis);
     let wrap = 0,
       arc;
-    if (target && grip) {
+    if (arm.sleeve) {
+      // The thumb and fingertips straddle the fabric at the elbow.
+      // Keep them outside the sleeve when the forearm rotates down.
+      const axis = unit(sub(target.wrist, target.shoulder));
+      const offset = sub(palm, target.elbow);
+      const tangent = unit(cross(axis, offset));
+      const radial = cross(tangent, axis);
+      wrap = arm.sleeve;
+      arc = (d, a) =>
+        add(
+          add(
+            add(target.elbow, axis, dot(offset, axis) - side * d),
+            radial,
+            11 * Math.cos(a * 0.39),
+          ),
+          tangent,
+          side * 11 * Math.sin(a * 0.39),
+        );
+    } else if (target && grip) {
       const offset = sub(palm, target.wrist);
       wrap = grip * (1 - ramp(norm(offset), 6, 11));
       const axis = unit(sub(target.wrist, target.elbow));
@@ -64,7 +82,11 @@ Maai.kimono = (() => {
       const base = curved(finger(d, 1, 0), d, 0.42);
       const joint = curved(finger(d, 3 + grip * 2, grip * -1.5), d, 1.14);
       const end = curved(
-        finger(d * (1.15 - grip * 0.25), l - grip * 5, -1 - grip * 4.8),
+        finger(
+          d * (1.15 - grip * 0.25 + 0.16 * flat),
+          l - grip * 5,
+          -1 - grip * 4.8 - 1.6 * flat,
+        ),
         d,
         2.1,
       );
@@ -73,7 +95,11 @@ Maai.kimono = (() => {
       pen.tube(joint, end, 1.3, 1.15, face, basis.right, 6);
       if (wrap > 0.01) pen.tube(end, tip, 1.15, 1, face, basis.right, 5);
     }
-    const thumb = curved(finger(-side * 5, 4 - grip * 3, -3), -2, -1.7);
+    const thumb = curved(
+      finger(-side * (5 + 2.2 * flat), 4 - grip * 3, -3 + 0.36 * flat),
+      -2,
+      -1.7,
+    );
     pen.tube(finger(-side * 3, -1, 0), thumb, 1.9, 1.45, face, basis.right, 6);
   }
 
@@ -250,16 +276,25 @@ Maai.kimono = (() => {
         10,
       );
       seam();
-      const hand = section(wrist, palm, right);
+      // As the free arm receives the fall, turn the back of the hand up.
+      // The thumb stays on the inside on either side of the mirrored pose.
+      const flat = arms[i].flat ?? 0;
+      const hand = section(
+        wrist,
+        palm,
+        flat ? lerp(right, unit(cross(sub(palm, wrist), up)), flat) : right,
+      );
       tube(wrist, palm, 3.5, 4.3, face, hand.right);
-      bulb(palm, hand, 4.6, 4.8, 2.9, face, 8);
+      bulb(palm, hand, 4.6, 4.8, 2.9 + 1.6 * flat, face, 8);
       const contactSide = pose.ukeSide;
       const target =
         i === contactSide
           ? partner
             ? pose.t.arms[pose.toriSide]
             : pose.u.arms[i]
-          : null;
+          : arms[i].sleeve
+            ? pose.u.arms[contactSide]
+            : null;
       fingers(pen, arms[i], s, hand, face, target);
     }
 

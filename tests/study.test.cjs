@@ -257,6 +257,72 @@ test("Ai hanmi has its own prompts, camera, selected menu item and rehearsal, is
   assert.deepEqual(writes, []);
 });
 
+test("The second irimi, standing control and descent are distinct review stops in Ai hanmi", () => {
+  const s = new Study(false, true);
+  assert.equal(new Study().phases.length, 8);
+  assert.equal(s.phases.length, 10);
+  s.seek(99);
+  s.activate("mode");
+  for (const [frame, name] of [
+    [114, "Irimi II"],
+    [134, "Control"],
+    [151, "Descenso"],
+    [173, "Osae"],
+  ]) {
+    s.activate("toggle");
+    s.tick(2);
+    assert(!s.running);
+    assert.equal(s.frame, frame);
+    assert.equal(s.current.name, name);
+  }
+  s.activate("up");
+  s.activate("up");
+  assert.equal(s.frame, 134);
+  s.activate("mode");
+  s.activate("toggle");
+  for (let i = 0; i < 80; i++) {
+    s.tick(1 / 24);
+    assert(s.frame >= 126 && s.frame < 140);
+  }
+});
+
+test("The oblique shot follows tori. Manual, lateral and reduced-motion views stay fixed", () => {
+  const s = new Study(false, true);
+  s.seek(75);
+  assert.deepEqual(s.angles, [15, 24]);
+  s.seek(114);
+  assert.deepEqual(s.angles, [318, 17]);
+  s.seek(134);
+  assert.match(s.reference, /Control.*318°, 17°/);
+  s.activate("view");
+  s.activate("view");
+  assert.match(s.viewName, /Lateral/);
+  const lateral = s.angles;
+  s.seek(173);
+  assert.deepEqual(s.angles, lateral);
+  s.orbit(145, 26);
+  s.seek(134);
+  const note = s.reference;
+  s.activate("trial");
+  s.seek(108);
+  s.activate("trial");
+  assert.equal(s.reference, note);
+  // A note made with the old oblique or overhead view must reopen
+  // at the identical angle after adding the side view.
+  s.restoreCamera({ view: 0, yaw: 15, pitch: 24 });
+  assert.deepEqual(s.angles, [15, 24]);
+  s.restoreCamera({ view: 3, yaw: 28, pitch: 90 });
+  assert.equal(s.viewName, "Cenital");
+  assert.deepEqual(s.angles, [28, 90]);
+  s.restoreCamera({ view: 0, yaw: 318, pitch: 17 });
+  assert.equal(s.viewName, "Oblicua");
+  const calm = new Study(false, true, true);
+  for (let i = 0; i <= last; i++) {
+    calm.seek(i);
+    assert.deepEqual(calm.angles, [318, 17]);
+  }
+});
+
 test("Both labs keep the bodies and the timed grip cue in view for every preset and side", () => {
   require("../src/pixel.js");
   require("../src/tatami.js");
@@ -268,8 +334,10 @@ test("Both labs keep the bodies and the timed grip cue in view for every preset 
       for (let i = 0; i <= last; i++) {
         const frame = pose(i, mirror, ai);
         assert.equal(active(frame), frame.u.arms[frame.ukeSide]);
-        for (const [name, yaw, pitch] of s.views) {
-          const { project, scale } = camera(frame, yaw, pitch, 0);
+        s.seek(i);
+        for (const [index, [name]] of s.views.entries()) {
+          s.preset(index);
+          const { project, scale } = camera(frame, ...s.angles, 0);
           const inside = (p, r) => {
             const [x, y] = project(p);
             assert(

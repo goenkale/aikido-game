@@ -280,8 +280,117 @@ test("Ai hanmi lifts through the grip, carries the elbow through one arc and kee
   }
 });
 
-test("Both entries converge on the same descent, pin and release for the controlled arm", () => {
-  for (let f = 123; f <= last; f++) {
+test("Ai hanmi steps through with the rear leg, hips and elbow together before tori kneels", () => {
+  const { dot } = Maai.rig;
+  for (const mirror of [false, true]) {
+    const at = (f) => pose(f, mirror, true);
+    const start = at(99),
+      middle = at(114),
+      stop = at(134);
+    const lead = start.toriSide,
+      rear = 1 - lead;
+    const advance = (p, q) => dot(stop.t.basis.forward, sub(p, q));
+    const stride = ({ t }) => advance(t.legs[rear].ankle, t.legs[lead].ankle);
+    assert(stride(start) < -25);
+    assert(stride(middle) > 45 && middle.t.legs[rear].lift > 3);
+    assert(stride(stop) > 50);
+    assert(advance(middle.t.hip, start.t.hip) > 30);
+    assert(advance(stop.t.hip, start.t.hip) > 60);
+    assert(advance(stop.u.head, start.u.head) > 50);
+    let prev = start;
+    for (let f = 99; f <= 155; f += 0.25) {
+      const current = at(f),
+        { t, u, ukeSide } = current;
+      if (f <= 120) near(gap(t.legs[lead].toe, start.t.legs[lead].toe), 0);
+      if (f >= 120 && f <= 141)
+        near(gap(t.legs[rear].toe, stop.t.legs[rear].toe), 0);
+      if (f <= 139) {
+        assert(advance(t.hip, prev.t.hip) >= -1e-6);
+        assert(t.legs.every((leg) => leg.knee[1] > 30));
+        assert(t.hip[1] >= 78);
+      }
+      // The wrist and elbow descend in one uninterrupted arc, including
+      // the standing control. Neither hand releases to start the pin.
+      assert(u.arms[ukeSide].elbow[1] <= prev.u.arms[ukeSide].elbow[1] + 1e-6);
+      for (const j of [lead, rear])
+        assert(t.arms[j].palm[1] <= prev.t.arms[j].palm[1] + 1e-6);
+      const wristGap = gap(t.arms[lead].palm, u.arms[ukeSide].wrist);
+      assert(wristGap > 5 && wristGap < 5.4);
+      near(gap(t.arms[rear].palm, u.arms[ukeSide].elbow), 11);
+      prev = current;
+    }
+    assert(at(151).t.hip[1] < 60 && at(151).u.hip[1] < 40);
+    assert(at(173).t.legs.every((l) => l.knee[1] < 12));
+  }
+});
+
+test("Ai hanmi holds at hip height with uke balanced on the free knee, elbow and palm", () => {
+  for (const mirror of [false, true]) {
+    const at = (f) => pose(f, mirror, true);
+    const hold = at(134),
+      raised = hold.ukeSide,
+      free = 1 - raised;
+    for (let f = 132; f <= 139; f += 0.25) {
+      const { t, u } = at(f);
+      near(t.basis.up[1], 1);
+      assert(t.legs.every((l) => l.lift === 0 && l.tilt === 0));
+      for (const a of t.arms) assert(Math.abs(a.palm[1] - t.hip[1]) < 2);
+      near(t.arms[free].sleeve, 1);
+      const leg = u.legs[raised],
+        brace = u.arms[free];
+      near(leg.knee[1], u.hip[1]);
+      near(leg.ankle[1], u.hip[1]);
+      near(gap(leg.root, leg.ankle), 87);
+      assert(leg.lift > 40);
+      assert(u.legs[free].knee[1] <= 9);
+      assert(brace.elbow[1] <= 8.1 && brace.palm[1] <= 4.6);
+      near(brace.flat, 1);
+      assert(
+        brace.wrist[1] > brace.palm[1] && brace.wrist[1] - brace.palm[1] < 1,
+      );
+    }
+    for (let f = 126; f <= 158; f += 0.25) {
+      const { u } = at(f);
+      if (f <= 150) near(gap(u.arms[free].palm, hold.u.arms[free].palm), 0);
+      if (f >= 130)
+        assert(gap(u.legs[free].knee, hold.u.legs[free].knee) < 0.5);
+      if (f >= 131 && f <= 150) near(u.arms[free].elbow[1], 8);
+    }
+  }
+});
+
+test("The free hand lands palm down with all five digits on the mat on both sides", () => {
+  for (const module of ["pixel", "relief", "kimono"])
+    require("../src/" + module + ".js");
+  for (const mirror of [false, true]) {
+    const frame = pose(134, mirror, true);
+    const { palm } = frame.u.arms[1 - frame.ukeSide];
+    const tips = [];
+    let back;
+    // Inspect the actual hand mesh before projection, independent of the
+    // selected camera. All five fingertips must approach the same floor.
+    const pen = {
+      loft() {},
+      quad() {},
+      seam() {},
+      bulb(center, basis, w, h, depth) {
+        if (center !== palm) return;
+        back = basis.forward;
+        assert(Math.abs(palm[1] - back[1] * depth) < 0.1);
+      },
+      tube(a, end, r, radius) {
+        if (gap(end, palm) < 10 && end[1] < palm[1] && radius < 2)
+          tips.push(end[1] - radius);
+      },
+    };
+    Maai.kimono.draw(pen, frame.u, true, frame);
+    assert(back[1] > 0.99);
+    assert.equal(tips.filter((height) => Math.abs(height) < 0.25).length, 5);
+  }
+});
+
+test("Both entries converge on the same pin and release for the controlled arm", () => {
+  for (let f = 169; f <= last; f++) {
     const a = pose(f, false, true);
     const b = pose(f, true, false);
     for (const id of ["t", "u"]) {

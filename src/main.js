@@ -16,11 +16,17 @@
   // Never discard an open note, a rehearsal or a game in progress.
   function openLabLink(event) {
     const hash = event ? new URL(event.newURL).hash : window.location?.hash;
-    const link = hash?.match(/^#(ai-hanmi|ikkyo)(?:\/F(\d{3}))?$/);
+    const link = hash?.match(
+      /^#(ai-hanmi|ikkyo)(?:\/F(\d{3})(?:\/([a-z]+))?)?$/,
+    );
     if (!link) return;
-    const [, id, mark] = link;
+    const [, id, mark, angle] = link;
     const frame = Number(mark ?? 0);
-    if (frame > Maai.ikkyo.last) return;
+    const view = angle
+      ? Maai.study.aiViews.findIndex(([name]) => name.toLowerCase() === angle)
+      : 0;
+    if (frame > Maai.ikkyo.last || view < 0 || (angle && id !== "ai-hanmi"))
+      return;
     if (app.screen === "lab") {
       if (notes?.open || app.study.help || app.study.trial) {
         setLabAddress(new URL(event.oldURL).hash);
@@ -29,9 +35,12 @@
       if (app.study.id !== id) app.activate("back");
     }
     if (app.screen === "home") app.activate(id);
-    if (app.screen === "lab") app.study.seek(frame);
+    if (app.screen === "lab") {
+      if (app.study.ai) app.study.preset(view);
+      app.study.seek(frame);
+    }
   }
-  // Share the paused frame, never the contents of a private annotation.
+  // Share the paused frame and preset, never the contents of a private annotation.
   // Leave the address alone during playback, scrubbing and rehearsal.
   let lastLabHash;
   function syncLabLink() {
@@ -41,7 +50,10 @@
     if (s) {
       if (s.trial || s.running || inspection?.time) return;
       hash = "#" + s.id;
-      if (s.ai && s.frame) hash += "/F" + Maai.study.pad(s.frame);
+      if (s.ai && (s.frame || s.view > 0)) {
+        hash += "/F" + Maai.study.pad(s.frame);
+        if (s.view > 0) hash += "/" + s.viewName.toLowerCase();
+      }
     }
     // A paint can land between a same-document navigation and hashchange.
     // Only write on a change of the viewer, not every animation frame.

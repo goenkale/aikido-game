@@ -16,13 +16,17 @@ Maai.ikkyo = (() => {
     direction,
     body,
     plantKnee,
+    plantElbow,
+    extendLeg,
     foot,
     arm,
   } = Maai.rig;
   const fps = 30,
     last = 324;
   // start, representative frame for review, name and a question for the instructor
-  const phases = [
+  const markers = (rows) =>
+    rows.map(([start, mark, name, note]) => ({ start, mark, name, note }));
+  const phases = markers([
     [0, 0, "Kamae", "¿Cómo ves la guardia y la distancia inicial?"],
     [15, 37, "Katatedori", "¿Se cierra la mano sobre la muñeca adecuada?"],
     [43, 58, "Irimi", "¿El atemi de la mano libre dirige la atención de uke?"],
@@ -36,19 +40,35 @@ Maai.ikkyo = (() => {
     [112, 134, "Descenso", "¿Cuándo reciben el peso la mano y las rodillas?"],
     [154, 173, "Osae", "¿Dónde quedan la muñeca, el codo y las rodillas?"],
     [195, 266, "Zanshin", "¿Hay espacio y atención al soltar y levantarse?"],
-  ].map(([start, mark, name, note]) => ({ start, mark, name, note }));
+  ]);
 
-  const aiQuestions = [
-    "¿Adelantan ambos el pie del mismo lado?",
-    "¿Cómo ves el agarre cruzado de la muñeca?",
-    "¿Entra tori al elevar la mano que recibe el agarre?",
-    "¿Acompaña la mano libre al codo en el desequilibrio?",
-    "¿Cómo guía la cadera el giro y el descenso del brazo?",
-  ];
-  const aiPhases = phases.map((p, i) => ({
-    ...p,
-    note: aiQuestions[i] ?? p.note,
-  }));
+  const aiPhases = markers([
+    [0, 0, "Kamae", "¿Adelantan ambos el pie del mismo lado?"],
+    [15, 37, "Katatedori", "¿Cómo ves el agarre cruzado de la muñeca?"],
+    [43, 58, "Irimi", "¿Entra tori al elevar la mano que recibe el agarre?"],
+    [65, 75, "Kuzushi", "¿Acompaña la mano libre al codo en el desequilibrio?"],
+    [83, 99, "Ikkyo", "¿Cómo guía la cadera el giro y el descenso del brazo?"],
+    [
+      103,
+      114,
+      "Irimi II",
+      "¿Entra tori con la pierna de atrás y todo el cuerpo?",
+    ],
+    [
+      126,
+      134,
+      "Control",
+      "¿Queda tori erguido con ambas manos a la altura de la cadera?",
+    ],
+    [
+      140,
+      151,
+      "Descenso",
+      "¿Cómo lleva tori a uke al suelo sin soltar muñeca ni codo?",
+    ],
+    [165, 173, "Osae", phases[6].note],
+    [195, 266, "Zanshin", phases[7].note],
+  ]);
 
   // Frames in which a closed grasp precedes the prepared entry.
   const entry = { start: 33, end: phases[2].start };
@@ -92,11 +112,13 @@ Maai.ikkyo = (() => {
 
   const toriKnee = rest(0, -37, 10, 25).slice(1);
   const ukeKnee = rest(0, 19, 10, -43).slice(1);
+  // Uke pivots over the knee on the free side during the second irimi.
+  const supportKnee = rest(0, 17.33, 8.75, -43.26).slice(1);
 
   // Ai hanmi is authored left to left so both entries end on the same
   // controlled arm. The default review reflects it to a right-handed grip.
   // Replace only the indicated keys, then interpolate the whole track once.
-  // This keeps a single arc through the turn and the shared descent.
+  // This keeps a single arc through the turn and into the shared pin.
   function approach(aiKeys, keys) {
     const gyaku = track(keys);
     const same = track([
@@ -114,6 +136,16 @@ Maai.ikkyo = (() => {
       [60, -39, 79, 10, 5, 7, 0, -10, 5],
       [75, -30, 85, 9, 1, 6, -3, -9, 0],
       [86, -26, 83, 6, -8, 8, -2, -4, 7],
+      [96, -13, 82, -5, -21, 8, 0, 0, 5],
+      // The hips follow the passing foot. Finish upright, then kneel.
+      rest(105, -57, 80, -75, -43, 6, 0, -1, 22),
+      rest(116, -58, 78, -50, -52, 4, 0, -1, 30),
+      rest(124, -58, 79, -32, -57, 2, 0, 0, 33),
+      rest(130, -58, 81, -24, -60, 0, 0, 0, 35),
+      rest(139, -58, 81, -24, -60, 0, 0, 0, 35),
+      rest(146, -57, 67, -16, -60, 15, 0, 0, 40),
+      rest(156, -57, 44, -12, -60, 39, 0, 0, 51),
+      rest(168, -57, 30, -12, -60, 46, 0, 0, 53),
     ],
     uke: [
       [43, 51, 86, 0, 203, 5, 0, -23, 5],
@@ -121,18 +153,64 @@ Maai.ikkyo = (() => {
       [75, 56, 87, -2, 210, -5, 10, -22, -4],
       [86, 57, 85, -8, 222, -1, 10, -19, 4],
       [96, 60, 82, -17, 242, 10, 9, -17, 15],
+      rest(105, -1, 77, -39, 278, 33, 5, -4, 30),
+      rest(116, 0, 65, -35, 294, 63, 3, 0, 51),
+      rest(124, 0, 55, -34, 300, 88, 0, 0, 72),
+      // The hip travels around the same knee while uke folds to the mat.
+      rest(130, 0, 51, -33.42, 300, 94, 0, 0, 82),
+      rest(139, 0, 51, -33.42, 300, 94, 0, 0, 82),
+      rest(142, 0, 50.35, -31.12, 300, 94, 0, 0, 84),
+      rest(146, 0, 46, -21, 300, 94, 0, 0, 85),
+      rest(151, 0, 37, -10.35, 300, 93, 0, 0, 86),
+      rest(156, 0, 26, -3.45, 300, 92, 0, 0, 88),
+      rest(161, 0, 16, -0.5, 300, 91, 0, 0, 90),
+      rest(167, 0, 12, 0, 300, 90, 0, 0, 90),
     ],
     leadFoot: [
       [0, -45, -11, 0, 0, 0],
       [60, -45, -11, 0, 0, 0],
       [69, -33, -18, -24, 8, 6],
       [79, -21, -25, -44, 0, 0],
+      [111, -21, -25, -44, 0, 0],
+      [120, -21, -25, -44, 24, 0],
+      step(125, -74, -61, -55, 16, 6),
+      step(130, -70, -51, -60, 0, 0),
+      step(139, -70, -51, -60, 0, 0),
+      step(146, -70, -51, -60, 38, 0),
+      step(155, -70, -51, -60, 114, 0),
+      step(165, -70, -51, -60, 176, 0),
     ],
     rearFoot: [
       [0, -95, 11, 53, 0, 0],
       [42, -95, 11, 53, 0, 0],
       [51, -51, 28, 21, 8, 7],
       [60, -9, 28, 0, 0, 0],
+      [81, -9, 28, 0, 0, 0],
+      [94, -9, 28, -34, 0, 0],
+      [100, -11, 12, -51, 15, 4],
+      step(110, -45, -52, -57, 10, 7),
+      step(120, -44, 2, -60, 0, 0),
+      step(141, -44, 2, -60, 0, 0),
+      step(148, -44, -23, -60, 40, 5),
+      step(155, -44, -51, -60, 123, 0),
+      step(162, -44, -51, -60, 157, 0),
+      step(168, -44, -51, -60, 176, 0),
+    ],
+    raisedFoot: [
+      [110, 32, 14, 300, 82, 0],
+      [116, 32, 14, 300, 100, 0],
+      step(123, -12, -98, 300, 103, 6),
+      step(132, -13, -119, 300, 175, 12),
+      step(139, -13, -119, 300, 175, 0),
+      step(163, -13, -120, 300, 176, 0),
+    ],
+    supportingFoot: [
+      [98, 89, -45, 287, 0, 0],
+      step(103, 14, -28, 294, 43, 4),
+      step(108, 17, -66, 298, 80, 7),
+      step(113, 15, -104, 300, 134, 3),
+      step(116, 13, -120, 300, 176, 0),
+      step(150, 13, -120, 300, 176, 0),
     ],
     palm: [
       [33, -13, 107, 3],
@@ -141,6 +219,13 @@ Maai.ikkyo = (() => {
       [75, 7, 148, 4],
       [86, 10, 142, -1],
       [97, 15, 126, -17],
+      rest(108, -62, 104, -32),
+      rest(117, -72, 88, -13),
+      rest(130, -74.7, 77, 6),
+      rest(139, -74.7, 77, 6),
+      rest(146, -77, 59, 25),
+      rest(157, -80, 23, 49),
+      rest(168, -82, 6, 56),
     ],
     elbow: [
       [0, 0, -1, 0.3],
@@ -150,6 +235,19 @@ Maai.ikkyo = (() => {
       [86, 0, 0.95, 0.8],
       [96, 0.15, 1, 0.6],
       [103, 0.3, 1, 0.25],
+      [115, 0, 1, 0.4],
+      [124, 0, 0.51, 1],
+      [130, 0, 0.26, 1],
+      [139, 0, 0.26, 1],
+      [158, 0, 0.12, 1],
+    ],
+    freePalm: [
+      rest(110, 17, 60, 37),
+      rest(116, 20, 38, 50),
+      rest(121, 24, 16, 59),
+      rest(126, 28, 4.5, 62),
+      rest(150, 28, 4.5, 62),
+      rest(165, 27, 5, 70),
     ],
   };
 
@@ -258,7 +356,7 @@ Maai.ikkyo = (() => {
     ]),
   ];
   const uFeet = [
-    track([
+    approach(aiEntry.raisedFoot, [
       [0, 76, 11, 180, 0, 0],
       [11, 76, 11, 180, 0, 0],
       [18, 47, 14, 180, 0, 6],
@@ -278,7 +376,7 @@ Maai.ikkyo = (() => {
       step(292, 0, -46, 210, 10, 5),
       step(300, 9, -46, 210, 0, 0),
     ]),
-    track([
+    approach(aiEntry.supportingFoot, [
       [0, 126, -11, 230, 0, 0],
       [18, 126, -11, 230, 0, 0],
       [26, 126, -11, 230, 25, 0],
@@ -356,15 +454,21 @@ Maai.ikkyo = (() => {
   ]);
   // Offset of tori's palm on the outside of the sleeve. The palm
   // passes from below uke's upper arm to the top as the elbow turns.
-  const roll = track([
-    [57, -1, -0.5, 0.5],
-    [75, -1, -0.8, 0.6],
-    [89, -1, 0, 1],
-    [103, -0.4, 0.6, 1],
-    [128, 0, 1, 0.5],
-    [153, 0, 1, 0],
-  ]);
-  const support = track([
+  const roll = approach(
+    [
+      [130, 0, 1, 0.4],
+      [139, 0, 1, 0.4],
+    ],
+    [
+      [57, -1, -0.5, 0.5],
+      [75, -1, -0.8, 0.6],
+      [89, -1, 0, 1],
+      [103, -0.4, 0.6, 1],
+      [128, 0, 1, 0.5],
+      [153, 0, 1, 0],
+    ],
+  );
+  const support = approach(aiEntry.freePalm, [
     rest(121, 33, 5, 46),
     rest(139, 33, 5, 46),
     rest(157, 27, 5, 70),
@@ -401,11 +505,28 @@ Maai.ikkyo = (() => {
       tori(f, ai),
       tFeet.map((fn) => foot(fn(f, ai))),
     );
+    const fall = ai ? ramp(f, 104, 128) * (1 - ramp(f, 139, 166)) : 0;
     const u = body(
       uke(f, ai),
-      uFeet.map((fn) => foot(fn(f))),
-      72 * ramp(f, 126, 150) * (1 - ramp(f, 196, 219)),
+      uFeet.map((fn) => foot(fn(f, ai))),
+      72 *
+        (ai ? ramp(f, 113, 144) : ramp(f, 126, 150)) *
+        (1 - ramp(f, 196, 219)),
+      44 * fall,
     );
+    if (ai) {
+      plantKnee(
+        u.legs[1],
+        supportKnee,
+        ramp(f, 116, 130) * (1 - ramp(f, 158, 168)),
+      );
+      // Straighten the opposite leg behind the hip, clear of the mat.
+      extendLeg(
+        u.legs[0],
+        mul(forward, -1),
+        ramp(f, 116, 132) * (1 - ramp(f, 139, 165)),
+      );
+    }
     // Each partner brings the left foot forward over a planted right knee
     // before rising. Release the anchor as the weight reaches the sole.
     plantKnee(t.legs[1], toriKnee, ramp(f, 204, 216) * (1 - ramp(f, 237, 245)));
@@ -418,26 +539,36 @@ Maai.ikkyo = (() => {
     const engaged = ramp(f, 22, 33) * (1 - ramp(f, 219, 241));
     const uPalm = lerp(guard(u, 0, [45, -30, -15]), contact(f, ai), engaged);
     const active = arm(u, 0, uPalm, pole(f, ai), grip);
+    const flat = ai ? ramp(f, 115, 126) * (1 - ramp(f, 150, 167)) : 0;
     const hand = lerp(
       guard(u, 1, free(f)),
-      support(f),
-      ramp(f, 107, 130) * (1 - ramp(f, 218, 244)),
+      support(f, ai),
+      (ai ? ramp(f, 101, 110) : ramp(f, 107, 130)) * (1 - ramp(f, 218, 244)),
     );
-    arm(
+    const supportArm = arm(
       u,
       1,
       hand,
       lerp(
         add(mul(u.basis.right, 0.65), [0, -1, 0.8]),
         add(right, forward, -0.5),
-        ramp(f, 121, 147) * (1 - ramp(f, 202, 230)),
+        (ai ? ramp(f, 111, 137) : ramp(f, 121, 147)) * (1 - ramp(f, 202, 230)),
       ),
       0,
-      ramp(f, 121, 129) * (1 - ramp(f, 140, 152)) +
+      (ai ? flat : ramp(f, 121, 129) * (1 - ramp(f, 140, 152))) +
         ramp(f, 196, 209) * (1 - ramp(f, 217, 225)),
-      forward,
+      // Ease from a bent wrist to a nearly horizontal palm on landing.
+      add(forward, up, -0.32 + 0.23 * flat),
     );
-    const direct = add(active.elbow, unit(roll(f)), 11);
+    if (flat) {
+      supportArm.flat = flat;
+      plantElbow(
+        supportArm,
+        right,
+        ramp(f, 128, 131) * (1 - ramp(f, 150, 165)),
+      );
+    }
+    const direct = add(active.elbow, unit(roll(f, ai)), 11);
     const out = add(mul(t.basis.right, 0.55), [0, -1, 0]);
     const left = add(mul(t.basis.right, -0.55), [0, -1, 0]);
     // Once both controls are established, the free positions only
@@ -472,13 +603,16 @@ Maai.ikkyo = (() => {
       hold,
     );
     arm(t, 0, guide, left, hold);
-    arm(
+    const elbowHand = arm(
       t,
       1,
       lerp(lead, direct, control),
       add(out, t.basis.right, 1.4 * ramp(f, 87, 98) * (1 - ramp(f, 104, 116))),
       0.5 * control,
     );
+    // Cup the outside of the sleeve as the straightening arm comes down.
+    if (ai && f > 99 && f < 168)
+      elbowHand.sleeve = ramp(f, 99, 114) * (1 - ramp(f, 154, 168));
     return {
       t: reflected ? reflect(t) : t,
       u: reflected ? reflect(u) : u,

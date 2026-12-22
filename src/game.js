@@ -475,7 +475,7 @@ Maai.game = (() => {
         g = this.level;
       if (!id) return;
       if ((id === "ai-hanmi" || id === "ikkyo") && this.screen === "home") {
-        this.study = new Maai.study.Study(d.slow, id === "ai-hanmi");
+        this.study = new Maai.study.Study(d.slow, id === "ai-hanmi", d.calm);
         this.go("lab");
         this.sound("select");
         return;

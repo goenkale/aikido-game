@@ -3,7 +3,7 @@ Maai.notes = (() => {
   // The instructor's comments are private to this browser. Individual
   // entries restore a camera and frame, never a gameplay or trial state.
   const cache = new Map();
-  function load(storage, key) {
+  function load(storage, key, views) {
     try {
       const data = JSON.parse(storage.getItem(key));
       if (Array.isArray(data))
@@ -17,7 +17,7 @@ Maai.notes = (() => {
               ["frame", 0, Maai.ikkyo.last],
               ["yaw", 0, 359],
               ["pitch", 5, 90],
-              ["view", -1, Maai.study.views.length - 1],
+              ["view", -1, views.length - 1],
               ["zoom", 0, Maai.study.zooms.length - 1],
               ["guide", 0, Maai.study.guides.length - 1],
             ].every(
@@ -30,7 +30,7 @@ Maai.notes = (() => {
   }
   function open(dialog, s, storage, redraw) {
     const key = s.ai ? "maai.ikkyo.ai.notes.1" : "maai.ikkyo.notes.1";
-    let entries = cache.get(key) ?? load(storage, key);
+    let entries = cache.get(key) ?? load(storage, key, s.views);
     cache.set(key, entries);
     const el = (name) => document.getElementById(name);
     const { frame, mirror, yaw, pitch, view, zoom, guide, reference } = s;
@@ -38,7 +38,18 @@ Maai.notes = (() => {
       result = el("note-result");
     const list = el("note-list"),
       save = el("save-note");
-    const index = entries.findIndex((e) => e.reference === reference);
+    // The instructor can still edit an earlier note if the same frame
+    // has acquired a new phase name or camera label.
+    const matches = (e) =>
+      e.reference === reference ||
+      (s.ai &&
+        e.frame === frame &&
+        e.mirror === mirror &&
+        e.yaw === yaw &&
+        e.pitch === pitch &&
+        e.zoom === zoom &&
+        e.guide === guide);
+    const index = entries.findIndex(matches);
     el("notes-title").textContent = "Ikkyo Omote · " + s.hanmi;
     el("note-frame").textContent = reference;
     result.textContent = "";
@@ -65,13 +76,11 @@ Maai.notes = (() => {
         go.onclick = () => {
           Object.assign(s, {
             mirror: entry.mirror,
-            yaw: entry.yaw,
-            pitch: entry.pitch,
-            view: entry.view,
             zoom: entry.zoom,
             guide: entry.guide,
           });
           s.seek(entry.frame);
+          s.restoreCamera(entry);
           dialog.close();
           redraw();
         };
@@ -84,7 +93,7 @@ Maai.notes = (() => {
           if (!window.confirm("¿Borrar la nota de " + entry.reference + "?"))
             return;
           entries = entries.filter((item) => item !== entry);
-          if (entry.reference === reference) {
+          if (matches(entry)) {
             field.value = "";
             save.textContent = "Guardar nota";
           }
@@ -114,7 +123,7 @@ Maai.notes = (() => {
         reference,
         text,
       };
-      const current = entries.findIndex((e) => e.reference === reference);
+      const current = entries.findIndex(matches);
       if (current < 0) entries.push(item);
       else entries[current] = item;
       entries.sort((a, b) => a.frame - b.frame);
