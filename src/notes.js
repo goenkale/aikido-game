@@ -2,9 +2,8 @@
 Maai.notes = (() => {
   // The instructor's comments are private to this browser. Individual
   // entries restore a camera and frame, never a gameplay or trial state.
-  const key = "maai.ikkyo.notes.1";
-  let entries = null;
-  function load(storage) {
+  const cache = new Map();
+  function load(storage, key) {
     try {
       const data = JSON.parse(storage.getItem(key));
       if (Array.isArray(data))
@@ -30,7 +29,9 @@ Maai.notes = (() => {
     return [];
   }
   function open(dialog, s, storage, redraw) {
-    entries ??= load(storage);
+    const key = s.ai ? "maai.ikkyo.ai.notes.1" : "maai.ikkyo.notes.1";
+    let entries = cache.get(key) ?? load(storage, key);
+    cache.set(key, entries);
     const el = (name) => document.getElementById(name);
     const { frame, mirror, yaw, pitch, view, zoom, guide, reference } = s;
     const field = el("comment"),
@@ -38,11 +39,13 @@ Maai.notes = (() => {
     const list = el("note-list"),
       save = el("save-note");
     const index = entries.findIndex((e) => e.reference === reference);
+    el("notes-title").textContent = "Ikkyo Omote · " + s.hanmi;
     el("note-frame").textContent = reference;
     result.textContent = "";
     save.textContent = index < 0 ? "Guardar nota" : "Actualizar nota";
     field.value = entries[index]?.text ?? "";
     function persist() {
+      cache.set(key, entries);
       try {
         storage.setItem(key, JSON.stringify(entries));
         result.textContent = "Guardado en este navegador.";
@@ -120,14 +123,17 @@ Maai.notes = (() => {
       refresh();
     };
     el("export-notes").onclick = () => {
-      const header = "MAAI · Katatedori Ikkyo Omote · Gyaku hanmi · 30 fps\n\n";
+      const header =
+        "MAAI · Katatedori Ikkyo Omote · " + s.hanmi + " · 30 fps\n\n";
       const file = new Blob(
         [header + entries.map((e) => e.reference + "\n" + e.text).join("\n\n")],
         { type: "text/plain;charset=utf-8" },
       );
       const link = document.createElement("a");
       link.href = URL.createObjectURL(file);
-      link.download = "MAAI-ikkyo-revision.txt";
+      link.download = s.ai
+        ? "MAAI-ikkyo-ai-hanmi.txt"
+        : "MAAI-ikkyo-revision.txt";
       link.click();
       setTimeout(() => URL.revokeObjectURL(link.href), 30000);
     };

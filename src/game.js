@@ -222,7 +222,8 @@ Maai.game = (() => {
             ["trail", "La estela", "lotus"],
             ["book", "Cuaderno", "book"],
             ["options", "Ajustes", "gear"],
-            ["ikkyo", "Laboratorio de Ikkyo", "lotus"],
+            ["ai-hanmi", "Laboratorio de Ikkyo · Ai hanmi", "lotus"],
+            ["ikkyo", "Laboratorio de Ikkyo · Gyaku hanmi", "lotus"],
           ];
         case "wave":
           return [
@@ -473,8 +474,8 @@ Maai.game = (() => {
       const d = this.data,
         g = this.level;
       if (!id) return;
-      if (id === "ikkyo" && this.screen === "home") {
-        this.study = new Maai.study.Study(d.slow);
+      if ((id === "ai-hanmi" || id === "ikkyo") && this.screen === "home") {
+        this.study = new Maai.study.Study(d.slow, id === "ai-hanmi");
         this.go("lab");
         this.sound("select");
         return;
@@ -483,9 +484,10 @@ Maai.game = (() => {
         if (id === "back" && !this.study.help) {
           if (this.study.trial) this.study.activate("trial");
           else {
+            const lab = this.study.id;
             this.study = null;
             this.go("home");
-            this.selected = this.items.findIndex(([key]) => key === "ikkyo");
+            this.selected = this.items.findIndex(([key]) => key === lab);
           }
         } else this.study.activate(id);
         return;

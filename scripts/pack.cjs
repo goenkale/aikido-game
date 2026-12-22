@@ -7,7 +7,7 @@ const file = path.join(root, "MAAI.html");
 function bundle() {
   const entry = fs.readFileSync(path.join(root, "index.html"), "utf8");
   const html = entry.replace(
-    /<script src="(src\/[a-z]+\.js)"><\/script>/g,
+    /<script src="(src\/[a-z]+\.js)(?:\?v=[a-z0-9]+)?"><\/script>/g,
     (_, name) => {
       const code = fs.readFileSync(path.join(root, name), "utf8");
       if (/<\/script/i.test(code))

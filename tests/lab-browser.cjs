@@ -6,7 +6,10 @@ const { chromium } = require("playwright");
 const fs = require("node:fs");
 const path = require("node:path");
 const assert = require("node:assert/strict");
-async function exercise(browser, touch) {
+async function exercise(browser, touch, ai) {
+  const name = ai ? "Ai hanmi" : "Gyaku hanmi";
+  const hash = ai ? "#ai-hanmi" : "#ikkyo";
+  const other = ai ? "Gyaku hanmi" : "Ai hanmi";
   const page = await browser.newPage({
     viewport: touch
       ? { width: 844, height: 390 }
@@ -22,7 +25,7 @@ async function exercise(browser, touch) {
   if (!process.env.MAAI_URL)
     await page.route("**/*", (route) => {
       const url = route.request().url();
-      const file = url.slice(local.length);
+      const file = url.slice(local.length).split("?")[0];
       if (
         !url.startsWith(local) ||
         !/^((index|MAAI)\.html|src\/[a-z]+\.js)$/.test(file)
@@ -32,7 +35,7 @@ async function exercise(browser, touch) {
     });
   const url =
     process.env.MAAI_URL || local + (touch ? "index.html" : "MAAI.html");
-  await page.goto(url + (touch ? "#ikkyo" : ""));
+  await page.goto(url + (touch ? hash : ""));
   const label = () => page.locator("#status").textContent();
   const wait = async (phrase) => {
     try {
@@ -64,15 +67,20 @@ async function exercise(browser, touch) {
       await page.screenshot({
         path: path.join(
           process.env.MAAI_FRAMES,
-          (touch ? "touch-" : "desktop-") + name + ".png",
+          (ai ? "ai-" : "") + (touch ? "touch-" : "desktop-") + name + ".png",
         ),
       });
   };
   if (!touch) {
     await wait("Comenzar");
-    await tap(400, 261);
+    await key("ArrowUp");
+    if (ai) await key("ArrowUp");
+    await wait(name);
+    await key("Enter");
   }
   await wait("Fotograma 0.");
+  await wait(name);
+  assert.equal(new URL(page.url()).hash, hash);
   await hit("?", 492, 13);
   await wait("Un fotograma");
   await hit("Escape", 415, 250);
@@ -80,6 +88,23 @@ async function exercise(browser, touch) {
   await tap(45, 86);
   await wait("Fotograma 37.");
   await capture("grip");
+  if (ai) {
+    await wait("agarre cruzado");
+    await tap(45, 106);
+    await wait("elevar la mano");
+    await wait("Fotograma 58.");
+    assert.equal(new URL(page.url()).hash, "#ai-hanmi/F058");
+    await page.reload();
+    await wait("Fotograma 58.");
+    await capture("entry");
+    await tap(45, 127);
+    await wait("mano libre");
+    await wait("Fotograma 75.");
+    await capture("kuzushi");
+    await page.goto(url + "#ai-hanmi/F099");
+    await wait("Fotograma 99.");
+    await tap(45, 86);
+  }
   await hit("ArrowRight", 152, 268);
   await wait("Fotograma 38.");
   await hit("ArrowLeft", 20, 268);
@@ -113,9 +138,20 @@ async function exercise(browser, touch) {
   }
   const ref = await label();
   await hit("n", 365, 268);
+  assert((await page.locator("#notes-title").textContent()).includes(name));
   await page
     .locator("#comment")
     .fill("Revisar el codo y el apoyo <sin formato>.");
+  if (ai) {
+    const original = page.url();
+    await page.goto(url + "#ikkyo");
+    await page.waitForURL(original);
+    assert.match(
+      await page.locator("#comment").inputValue(),
+      /Revisar el codo/,
+    );
+    assert.equal(await label(), ref);
+  }
   await page.locator("#save-note").click();
   assert.match(await page.locator("#note-result").textContent(), /Guardado/);
   const refText = await page.locator("#note-frame").textContent();
@@ -126,17 +162,39 @@ async function exercise(browser, touch) {
     const download = await pending;
     const exported = fs.readFileSync(await download.path(), "utf8");
     assert(exported.includes(refText) && exported.includes("<sin formato>"));
+    assert(exported.includes(name) && !exported.includes(other));
+    assert.equal(
+      download.suggestedFilename(),
+      ai ? "MAAI-ikkyo-ai-hanmi.txt" : "MAAI-ikkyo-revision.txt",
+    );
   }
+
+  // Visit the other lab without reloading. The note list, download,
+  // focus and selection must all belong to the newly opened lab.
+  await page.locator("#close-notes").click();
+  await hit("Escape", 16, 13);
+  await wait("Laboratorio de Ikkyo · " + name);
+  assert.equal(new URL(page.url()).hash, "");
+  await tap(ai ? 400 : 282, 261);
+  await wait(other);
+  await wait("Fotograma 0.");
+  await hit("n", 365, 268);
+  assert.equal(await page.locator("#note-list li").count(), 0);
+  assert(await page.locator("#export-notes").isDisabled());
+  await page.locator("#comment").fill("Nota de " + other);
+  await page.locator("#save-note").click();
+  await page.locator("#close-notes").click();
+  await page.goto(url + hash);
+  await wait(name);
+  await wait("Fotograma 0.");
   await page.reload();
-  if (!touch) {
-    await wait("Comenzar");
-    await key("ArrowUp");
-    await key("Enter");
-  }
+  await wait(name);
   await wait("Fotograma 0.");
   await hit("n", 365, 268);
   await capture("reopen");
   assert(await page.locator("#notes").isVisible());
+  assert.equal(await page.locator("#note-list li").count(), 1);
+  assert(!(await page.locator("#note-list").textContent()).includes(other));
   await page.locator("#note-list button").first().click();
   assert.equal(await label(), ref);
   await hit("n", 365, 268);
@@ -196,7 +254,16 @@ async function exercise(browser, touch) {
   await hit("Escape", 459, 268);
   assert.equal(await label(), ref);
   await hit("Escape", 16, 13);
-  await wait("Laboratorio de Ikkyo");
+  await wait("Laboratorio de Ikkyo · " + name);
+  await tap(ai ? 400 : 282, 261);
+  await wait(other);
+  await hit("n", 365, 268);
+  assert.equal(
+    await page.locator("#note-list p").textContent(),
+    "Nota de " + other,
+  );
+  await page.locator("#close-notes").click();
+  await hit("Escape", 16, 13);
   assert.equal(
     await page.evaluate(() => localStorage.getItem("maai.sea.1")),
     null,
@@ -211,7 +278,7 @@ async function exercise(browser, touch) {
         },
       });
     });
-    await page.goto(url + "#ikkyo");
+    await page.goto(url + hash);
     await page.reload();
     await wait("Fotograma 0.");
     await key("n");
@@ -225,6 +292,15 @@ async function exercise(browser, touch) {
     );
     await key("Escape");
     await page.locator("#notes").waitFor({ state: "hidden" });
+    await key("Escape");
+    await tap(ai ? 400 : 282, 261);
+    await wait(other);
+    await key("n");
+    assert.equal(await page.locator("#note-list li").count(), 0);
+    await page.locator("#close-notes").click();
+    await key("Escape");
+    await tap(ai ? 282 : 400, 261);
+    await wait(name);
     await key("ArrowDown");
     await wait("Fotograma 37.");
     await key("n");
@@ -236,6 +312,7 @@ async function exercise(browser, touch) {
   }
   assert.deepEqual(errors, []);
   console.log(
+    name,
     touch ? "Touch" : "Keyboard",
     "· review, note, seek, both rehearsal passes, timing and exit OK",
   );
@@ -246,7 +323,11 @@ async function exercise(browser, touch) {
     executablePath: process.env.CHROMIUM || undefined,
   });
   try {
-    await Promise.all([exercise(browser, false), exercise(browser, true)]);
+    for (const ai of [true, false])
+      await Promise.all([
+        exercise(browser, false, ai),
+        exercise(browser, true, ai),
+      ]);
   } finally {
     await browser.close();
   }

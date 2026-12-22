@@ -253,11 +253,11 @@ Maai.kimono = (() => {
       const hand = section(wrist, palm, right);
       tube(wrist, palm, 3.5, 4.3, face, hand.right);
       bulb(palm, hand, 4.6, 4.8, 2.9, face, 8);
-      const contactSide = pose.mirror ? 1 : 0;
+      const contactSide = pose.ukeSide;
       const target =
         i === contactSide
           ? partner
-            ? pose.t.arms[1 - i]
+            ? pose.t.arms[pose.toriSide]
             : pose.u.arms[i]
           : null;
       fingers(pen, arms[i], s, hand, face, target);

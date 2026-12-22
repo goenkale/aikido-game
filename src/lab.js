@@ -2,7 +2,7 @@
 Maai.lab = (() => {
   const { text, icon, brush, diamond, gold, ivory, soft, ink, width } = Maai.ui;
   const { guides, zooms, speeds, modes, pad, glyph } = Maai.study;
-  const { last, fps, phases, pose, contacts, entry } = Maai.ikkyo;
+  const { last, fps, pose, contacts, entry } = Maai.ikkyo;
   const { clamp, lerp } = Maai.rig;
   const { camera, active, scene } = Maai.tatami;
   const mint = "#8df5cb",
@@ -39,7 +39,7 @@ Maai.lab = (() => {
     const { project } = cam;
     const { box, line } = p;
     const arm = active(frame);
-    const wrist = frame.t.arms[frame.mirror ? 0 : 1].wrist;
+    const wrist = frame.t.arms[frame.toriSide].wrist;
     function tag(x, y, label, c) {
       const w = width(label) + 10;
       box(x - w / 2, y - 6, w, 14, "#120e24eb");
@@ -101,7 +101,7 @@ Maai.lab = (() => {
       const from = Math.max(0, frame.frame - 45);
       let prev;
       for (let f = from; f <= frame.frame; f++) {
-        const a = active(pose(f, frame.mirror));
+        const a = active(pose(f, frame.mirror, frame.ai));
         const pts = [project(a.wrist), project(a.elbow)];
         for (const [i, b] of pts.entries()) {
           const c = i ? mint : gold;
@@ -123,11 +123,13 @@ Maai.lab = (() => {
   // While paused, hovering controls need not rasterize the scene again.
   let buffer, previous;
   function paintScene(p, s) {
-    const key = [s.frame, s.mirror, s.yaw, s.pitch, s.guide, s.zoom].join("/");
+    const key = [s.ai, s.frame, s.mirror, s.yaw, s.pitch, s.guide, s.zoom].join(
+      "/",
+    );
     if (!buffer) buffer = Maai.pixel.surface();
     if (key !== previous) {
       const pen = Maai.pixel.pens(buffer.getContext("2d"));
-      const frame = pose(s.frame, s.mirror);
+      const frame = pose(s.frame, s.mirror, s.ai);
       const cam = camera(frame, s.yaw, s.pitch, s.zoom);
       scene(pen, frame, cam);
       overlay(pen, frame, s.guide, cam);
@@ -138,7 +140,7 @@ Maai.lab = (() => {
   function draw(p, app) {
     const { box, line, grad, poly } = p,
       s = app.study;
-    const trial = s.trial;
+    const { trial, phases } = s;
     const hit = [];
     const area = (id, x, y, w, h) => hit.push({ id, x, y, w, h });
     function btn(id, x, y, w, label, kind = "", pressed = false, h = 25) {
@@ -171,7 +173,7 @@ Maai.lab = (() => {
     box(0, 28, 512, 1, "#965054");
     btn("back", 4, 2, 27, "", "back");
     text(p, "IKKYO OMOTE", 39, 5, ivory, "left", 2, 1);
-    text(p, "Katatedori · Gyaku hanmi", 39, 17, gold);
+    text(p, "Katatedori · " + s.hanmi, 39, 17, gold);
     btn(
       "side",
       182,
@@ -233,9 +235,9 @@ Maai.lab = (() => {
       if (trial.pending && (trial.pass !== 2 || s.running)) {
         if (trial.pass === 2) {
           if (s.frame >= entry.start && s.frame < entry.end) {
-            const frame = pose(s.frame, s.mirror);
+            const frame = pose(s.frame, s.mirror, s.ai);
             const cam = camera(frame, s.yaw, s.pitch, s.zoom);
-            const a = cam.project(frame.t.arms[s.mirror ? 0 : 1].wrist);
+            const a = cam.project(frame.t.arms[frame.toriSide].wrist);
             if (a[0] > 115 && a[0] < 498 && a[1] > 44 && a[1] < 208)
               marker(p, a, mint, 12);
           }

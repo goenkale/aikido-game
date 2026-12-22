@@ -52,7 +52,7 @@ const filename = process.argv.includes("--standalone")
   : "index.html";
 const source = fs.readFileSync(filename, "utf8");
 for (const [, file, inline] of source.matchAll(
-  /<script(?: src="([^"]+)")?>([\s\S]*?)<\/script>/g,
+  /<script(?: src="([^"?]+)(?:\?v=[a-z0-9]+)?")?>([\s\S]*?)<\/script>/g,
 ))
   vm.runInContext(file ? fs.readFileSync(file, "utf8") : inline, runtime, {
     filename: file || filename,
@@ -96,10 +96,60 @@ if (process.argv.includes("--trail")) {
   console.log(filename, "· La estela OK");
   return;
 }
+function aiLaboratory() {
+  touch(282, 260);
+  lift();
+  label(/Ai hanmi.*Kamae/);
+  shot("ai-hanmi");
+  key("ArrowDown");
+  label(/Ai hanmi.*Fotograma 37\..*agarre cruzado/);
+  shot("ai-grip");
+  key("ArrowDown");
+  label(/Fotograma 58\..*elevar la mano/);
+  shot("ai-entry");
+  key("KeyG");
+  key("KeyG");
+  key("KeyV");
+  key("KeyZ");
+  label(/Perfil.*Manos.*Contacto/);
+  shot("ai-detail");
+  key("KeyG");
+  key("ArrowDown");
+  label(/Rastro.*Fotograma 75\./);
+  shot("ai-track");
+  key("KeyG");
+  key("KeyZ");
+  key("KeyZ");
+  key("KeyV");
+  key("KeyV");
+  key("KeyV");
+  label(/Oblicua.*Fotograma 75\./);
+  shot("ai-kuzushi");
+  key("ArrowDown");
+  label(/Fotograma 99\./);
+  shot("ai-turn");
+  key("KeyL");
+  key("KeyV");
+  key("KeyV");
+  key("KeyV");
+  key("KeyG");
+  touch(40, 190);
+  lift();
+  label(/izquierda.*Cenital.*Apoyos.*Fotograma 173\./);
+  shot("ai-osae");
+  key("KeyE");
+  key("Enter");
+  until(/Pulsa ↑/);
+  shot("ai-trial");
+  key("Escape");
+  label(/Fotograma 173\./);
+  key("Escape");
+  label(/Laboratorio de Ikkyo · Ai hanmi/);
+}
 function laboratory() {
   touch(390, 260);
   lift();
-  label(/Laboratorio de Katatedori/);
+  label(/Laboratorio de Katatedori.*Gyaku hanmi/);
   key("ArrowDown");
   label(/Fotograma 37\./);
   shot("ikkyo-grip");
@@ -139,6 +189,7 @@ function laboratory() {
   key("Escape");
   label(/Laboratorio de Ikkyo/);
 }
+aiLaboratory();
 laboratory();
 if (process.argv.includes("--lab")) {
   console.log(filename, "· Ikkyo Omote OK");

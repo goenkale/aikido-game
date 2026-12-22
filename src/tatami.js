@@ -6,11 +6,11 @@ Maai.tatami = (() => {
   const { min, max, round, sin, cos, PI } = Math;
   const cx = 307,
     cy = 125;
-  const active = (frame) => frame.u.arms[frame.mirror ? 1 : 0];
+  const active = (frame) => frame.u.arms[frame.ukeSide];
 
   // Project world space onto two perpendicular screen axes. Fit the
   // silhouettes over a short interval, independent of playback direction.
-  let poses;
+  const samples = [];
   function camera(frame, yaw, pitch, zoom) {
     const { mirror } = frame;
     const theta = mirror ? 180 - yaw : yaw;
@@ -29,7 +29,7 @@ Maai.tatami = (() => {
       if (zoom === 2) target[1] = 22;
       // Keep the open hand and face visible during the atemi.
       const focus =
-        zoom === 1
+        !frame.ai && zoom === 1
           ? Maai.rig.ramp(frame.frame, 43, 56) *
             (1 - Maai.rig.ramp(frame.frame, 61, 75))
           : 0;
@@ -38,9 +38,10 @@ Maai.tatami = (() => {
       midY = dot(target, v);
       scale = zoom === 1 ? 2.45 - focus * 0.48 : 1.55;
     } else {
-      poses ??= Array.from({ length: Math.floor(last / 6) + 1 }, (_, i) =>
-        pose(6 * i),
-      );
+      const poses = (samples[Number(frame.ai)] ??= Array.from(
+        { length: Math.floor(last / 6) + 1 },
+        (_, i) => pose(6 * i, false, frame.ai),
+      ));
       const i = frame.frame / 6;
       // Mirroring the skeleton and moving the camera to the opposite
       // side reflects the framing horizontally, never vertically.

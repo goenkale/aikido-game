@@ -1,12 +1,20 @@
 "use strict";
 Maai.study = (() => {
-  const { fps, phases, last, entry } = Maai.ikkyo;
+  const { fps, phases, aiPhases, last, entry } = Maai.ikkyo;
   const { clamp } = Maai.rig;
   const views = [
     ["Oblicua", 203, 22],
     ["Perfil", 0, 10],
     ["Frontal", 150, 27],
     ["Cenital", 28, 90],
+  ];
+  // Ai hanmi approaches from the other side. Look across the open
+  // forearm, then show the free hand from the reverse angle in profile.
+  const aiViews = [
+    ["Oblicua", 15, 24],
+    ["Perfil", 180, 12],
+    ["Frontal", 144, 27],
+    views[3],
   ];
   const guides = ["Guías", "Apoyos", "Contacto", "Rastro"];
   const zooms = ["General", "Manos", "Pies"];
@@ -135,7 +143,11 @@ Maai.study = (() => {
   }
 
   class Study {
-    constructor(slow = false) {
+    constructor(slow = false, ai = false) {
+      this.ai = ai;
+      this.hanmi = ai ? "Ai hanmi" : "Gyaku hanmi";
+      this.phases = ai ? aiPhases : phases;
+      this.views = ai ? aiViews : views;
       this.time = 0;
       this.running = false;
       this.mirror = false;
@@ -147,17 +159,20 @@ Maai.study = (() => {
       this.preset(0);
       this.trial = null;
     }
+    get id() {
+      return this.ai ? "ai-hanmi" : "ikkyo";
+    }
     get frame() {
       return Math.floor(this.time + 1e-8);
     }
     get index() {
-      return phases.findLastIndex((p) => p.start <= this.frame);
+      return this.phases.findLastIndex((p) => p.start <= this.frame);
     }
     get current() {
-      return phases[this.index];
+      return this.phases[this.index];
     }
     get viewName() {
-      return views[this.view]?.[0] ?? "Libre";
+      return this.views[this.view]?.[0] ?? "Libre";
     }
     get label() {
       let detail = this.trial ? this.trial.hint : this.current.note;
@@ -165,6 +180,8 @@ Maai.study = (() => {
         detail += " Entrada en F" + pad(this.trial.trigger) + ".";
       return (
         "Laboratorio de Katatedori Ikkyo Omote. " +
+        this.hanmi +
+        ". " +
         this.current.name +
         ". Muñeca " +
         (this.mirror ? "izquierda" : "derecha") +
@@ -201,7 +218,7 @@ Maai.study = (() => {
     }
     preset(index) {
       this.view = index;
-      [, this.yaw, this.pitch] = views[index];
+      [, this.yaw, this.pitch] = this.views[index];
     }
     orbit(yaw, pitch) {
       this.view = -1;
@@ -213,7 +230,7 @@ Maai.study = (() => {
       this.time = clamp(Math.round(n), 0, last);
     }
     jump(i) {
-      this.seek(phases[clamp(i, 0, phases.length - 1)].mark);
+      this.seek(this.phases[clamp(i, 0, this.phases.length - 1)].mark);
     }
     activate(id) {
       if (this.help) {
@@ -227,7 +244,7 @@ Maai.study = (() => {
           this.help = true;
           return;
         case "view":
-          this.preset((this.view + 1) % views.length);
+          this.preset((this.view + 1) % this.views.length);
           return;
         case "side":
           this.mirror = !this.mirror;
@@ -304,18 +321,19 @@ Maai.study = (() => {
       const next = this.time + dt * fps * speeds[this.speed];
       if (this.trial) return this.trial.advance(this, next);
       if (this.mode === 1) {
-        const ahead = phases.find((p) => p.mark > this.frame);
+        const ahead = this.phases.find((p) => p.mark > this.frame);
         if (ahead && next >= ahead.mark - 1e-8) return this.seek(ahead.mark);
       }
       if (this.mode >= 2) {
         const start = this.mode === 2 ? this.current.start : 0;
         const end =
-          (this.mode === 2 ? phases[this.index + 1]?.start : null) ?? last + 1;
+          (this.mode === 2 ? this.phases[this.index + 1]?.start : null) ??
+          last + 1;
         this.time = start + ((next - start) % (end - start));
         if (this.time >= end - 1e-8) this.time = start;
       } else if (next >= last - 1e-8) this.seek(last);
       else this.time = next;
     }
   }
-  return { Study, views, guides, zooms, speeds, modes, pad, glyph };
+  return { Study, views, aiViews, guides, zooms, speeds, modes, pad, glyph };
 })();

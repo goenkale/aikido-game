@@ -12,7 +12,53 @@
   app.pointer = !!window.matchMedia?.("(pointer: coarse)").matches;
   const stage = canvas.parentElement;
   const notes = document.getElementById("notes");
-  if (window.location?.hash === "#ikkyo") app.activate("ikkyo");
+  // A shared lab link also works in a tab already showing the other lab.
+  // Never discard an open note, a rehearsal or a game in progress.
+  function openLabLink(event) {
+    const hash = event ? new URL(event.newURL).hash : window.location?.hash;
+    const link = hash?.match(/^#(ai-hanmi|ikkyo)(?:\/F(\d{3}))?$/);
+    if (!link) return;
+    const [, id, mark] = link;
+    const frame = Number(mark ?? 0);
+    if (frame > Maai.ikkyo.last) return;
+    if (app.screen === "lab") {
+      if (notes?.open || app.study.help || app.study.trial) {
+        setLabAddress(new URL(event.oldURL).hash);
+        return;
+      }
+      if (app.study.id !== id) app.activate("back");
+    }
+    if (app.screen === "home") app.activate(id);
+    if (app.screen === "lab") app.study.seek(frame);
+  }
+  // Share the paused frame, never the contents of a private annotation.
+  // Leave the address alone during playback, scrubbing and rehearsal.
+  let lastLabHash;
+  function syncLabLink() {
+    if (!window.history) return;
+    const s = app.study;
+    let hash = "";
+    if (s) {
+      if (s.trial || s.running || inspection?.time) return;
+      hash = "#" + s.id;
+      if (s.ai && s.frame) hash += "/F" + Maai.study.pad(s.frame);
+    }
+    // A paint can land between a same-document navigation and hashchange.
+    // Only write on a change of the viewer, not every animation frame.
+    if (lastLabHash === hash) return;
+    lastLabHash = hash;
+    setLabAddress(hash);
+  }
+  function setLabAddress(hash) {
+    if (window.location.hash === hash) return;
+    try {
+      const url = new URL(window.location.href);
+      url.hash = hash;
+      window.history.replaceState(window.history.state, "", url);
+    } catch {} // Local files may lack History API access.
+  }
+  openLabLink();
+  window.addEventListener("hashchange", openLabLink);
   app.fullscreen = !!(document.fullscreenEnabled && stage.requestFullscreen);
   const map = {
     ArrowLeft: "left",
@@ -74,6 +120,7 @@
       status.textContent = label;
       announce = label;
     }
+    if (app.screen === "lab" || lastScreen === "lab") syncLabLink();
     if (lastScreen !== app.screen) {
       canvas.style.cursor = "default";
       lastScreen = app.screen;

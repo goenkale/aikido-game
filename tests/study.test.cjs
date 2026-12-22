@@ -207,3 +207,94 @@ test("A wrong input can be retried and neither the trial nor a seek awards campa
   assert.deepEqual(game.data, save);
   assert.deepEqual(writes, []);
 });
+
+test("Ai hanmi has its own prompts, camera, selected menu item and rehearsal, isolated from Gyaku and the campaign", () => {
+  const writes = [];
+  const g = new Game({
+    getItem: () => JSON.stringify({ cleared: 2, school: 4 }),
+    setItem: (k, v) => writes.push([k, v]),
+  });
+  const save = structuredClone(g.data);
+  for (const mirror of [false, true]) {
+    g.activate("ai-hanmi");
+    const s = g.study;
+    assert.equal(s.id, "ai-hanmi");
+    assert.equal(s.hanmi, "Ai hanmi");
+    assert.match(s.current.note, /mismo lado/);
+    assert.deepEqual([s.yaw, s.pitch], Maai.study.aiViews[0].slice(1));
+    s.activate("down");
+    assert.match(s.label, /Ai hanmi.*Fotograma 37\..*agarre cruzado/);
+    s.activate("mode");
+    s.activate("toggle");
+    s.tick(2);
+    assert.equal(s.frame, 58);
+    assert.match(s.current.note, /elevar/);
+    s.activate("view");
+    s.activate("zoom");
+    if (mirror) s.activate("side");
+    const paused = s.reference;
+    learn(s);
+    s.tick(37 / fps);
+    s.activate("one");
+    s.tick(20);
+    assert.equal(s.trial.trigger, 37);
+    assert.equal(s.trial.state, "done");
+    g.activate("back");
+    assert.equal(s.reference, paused);
+    g.activate("back");
+    assert.equal(g.items[g.selected][0], "ai-hanmi");
+    g.activate("ikkyo");
+    g.activate("phase2");
+    assert.match(g.study.label, /Gyaku hanmi.*atemi/);
+    assert.equal(g.study.trial, null);
+    g.activate("trial");
+    assert.equal(g.study.trial.pass, 0);
+    g.activate("back");
+    g.activate("back");
+    assert.equal(g.items[g.selected][0], "ikkyo");
+  }
+  assert.deepEqual(g.data, save);
+  assert.deepEqual(writes, []);
+});
+
+test("Both labs keep the bodies and the timed grip cue in view for every preset and side", () => {
+  require("../src/pixel.js");
+  require("../src/tatami.js");
+  const { active, camera } = Maai.tatami;
+  const { pose, entry } = Maai.ikkyo;
+  for (const ai of [false, true])
+    for (const mirror of [false, true]) {
+      const s = new Study(false, ai);
+      for (let i = 0; i <= last; i++) {
+        const frame = pose(i, mirror, ai);
+        assert.equal(active(frame), frame.u.arms[frame.ukeSide]);
+        for (const [name, yaw, pitch] of s.views) {
+          const { project, scale } = camera(frame, yaw, pitch, 0);
+          const inside = (p, r) => {
+            const [x, y] = project(p);
+            assert(
+              Math.min(x - 102, 510 - x, y - 29, 222 - y) > r * scale,
+              s.hanmi + " " + name + " at " + i,
+            );
+          };
+          for (const actor of [frame.t, frame.u]) {
+            inside(actor.head, 14);
+            inside(actor.hip, 17);
+            for (const arm of actor.arms) {
+              inside(arm.elbow, 9);
+              inside(arm.palm, 9);
+            }
+            for (const leg of actor.legs) {
+              inside(leg.knee, 11);
+              inside(leg.ankle, 6);
+              inside(leg.toe, 4);
+            }
+          }
+          if (i >= entry.start && i < entry.end) {
+            const [x, y] = project(frame.t.arms[frame.toriSide].wrist);
+            assert(x > 115 && x < 498 && y > 44 && y < 208);
+          }
+        }
+      }
+    }
+});

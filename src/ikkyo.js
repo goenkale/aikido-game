@@ -38,21 +38,38 @@ Maai.ikkyo = (() => {
     [195, 266, "Zanshin", "¿Hay espacio y atención al soltar y levantarse?"],
   ].map(([start, mark, name, note]) => ({ start, mark, name, note }));
 
+  const aiQuestions = [
+    "¿Adelantan ambos el pie del mismo lado?",
+    "¿Cómo ves el agarre cruzado de la muñeca?",
+    "¿Entra tori al elevar la mano que recibe el agarre?",
+    "¿Acompaña la mano libre al codo en el desequilibrio?",
+    "¿Cómo guía la cadera el giro y el descenso del brazo?",
+  ];
+  const aiPhases = phases.map((p, i) => ({
+    ...p,
+    note: aiQuestions[i] ?? p.note,
+  }));
+
   // Frames in which a closed grasp precedes the prepared entry.
   const entry = { start: 33, end: phases[2].start };
   // Finger closure and sleeve travel start before two surfaces meet.
   // Show contacts only when the corresponding joints are also close,
   // including the brief interval when both wrists are held.
-  function contacts({ t, u, mirror, grip, hold, control }) {
-    const i = mirror ? 1 : 0;
-    const target = u.arms[i],
-      hand = t.arms[1 - i];
+  function contacts({ t, u, toriSide, ukeSide, ai, grip, hold, control }) {
+    const target = u.arms[ukeSide],
+      wristHand = t.arms[ukeSide],
+      elbowHand = t.arms[1 - ukeSide];
     return {
-      toriWrist: grip >= 0.5 && norm(sub(target.palm, hand.wrist)) <= 7,
-      ukeWrist: hold >= 0.5 && norm(sub(t.arms[i].palm, target.wrist)) <= 7,
+      toriWrist:
+        grip >= 0.5 &&
+        (!ai || hold < 0.5) &&
+        norm(sub(target.palm, t.arms[toriSide].wrist)) <= 7,
+      ukeWrist: hold >= 0.5 && norm(sub(wristHand.palm, target.wrist)) <= 7,
       ukeElbow:
-        (grip >= 0.5 && norm(sub(t.arms[i].palm, target.elbow)) <= 12.5) ||
-        (control >= 0.1 && norm(sub(hand.palm, target.elbow)) <= 12.5),
+        (!ai &&
+          grip >= 0.5 &&
+          norm(sub(wristHand.palm, target.elbow)) <= 12.5) ||
+        (control >= 0.1 && norm(sub(elbowHand.palm, target.elbow)) <= 12.5),
     };
   }
 
@@ -76,8 +93,68 @@ Maai.ikkyo = (() => {
   const toriKnee = rest(0, -37, 10, 25).slice(1);
   const ukeKnee = rest(0, 19, 10, -43).slice(1);
 
+  // Ai hanmi is authored left to left so both entries end on the same
+  // controlled arm. The default review reflects it to a right-handed grip.
+  // Replace only the indicated keys, then interpolate the whole track once.
+  // This keeps a single arc through the turn and the shared descent.
+  function approach(aiKeys, keys) {
+    const gyaku = track(keys);
+    const same = track([
+      ...keys.filter(([f]) => f < aiKeys[0][0]),
+      ...aiKeys,
+      ...keys.filter(([f]) => f > aiKeys.at(-1)[0]),
+    ]);
+    return (f, ai) => (ai ? same : gyaku)(f);
+  }
+  const aiEntry = {
+    tori: [
+      [0, -65, 88, 0, 24, 3, 0, -24, 3],
+      [37, -64, 86, 0, 23, 4, 0, -23, 6],
+      [48, -58, 81, 3, 18, 6, 0, -19, 8],
+      [60, -39, 79, 10, 5, 7, 0, -10, 5],
+      [75, -30, 85, 9, 1, 6, -3, -9, 0],
+      [86, -26, 83, 6, -8, 8, -2, -4, 7],
+    ],
+    uke: [
+      [43, 51, 86, 0, 203, 5, 0, -23, 5],
+      [58, 51, 86, 0, 205, 2, 1, -22, 3],
+      [75, 56, 87, -2, 210, -5, 10, -22, -4],
+      [86, 57, 85, -8, 222, -1, 10, -19, 4],
+      [96, 60, 82, -17, 242, 10, 9, -17, 15],
+    ],
+    leadFoot: [
+      [0, -45, -11, 0, 0, 0],
+      [60, -45, -11, 0, 0, 0],
+      [69, -33, -18, -24, 8, 6],
+      [79, -21, -25, -44, 0, 0],
+    ],
+    rearFoot: [
+      [0, -95, 11, 53, 0, 0],
+      [42, -95, 11, 53, 0, 0],
+      [51, -51, 28, 21, 8, 7],
+      [60, -9, 28, 0, 0, 0],
+    ],
+    palm: [
+      [33, -13, 107, 3],
+      [42, -13, 107, 3],
+      [58, 0, 130, 5],
+      [75, 7, 148, 4],
+      [86, 10, 142, -1],
+      [97, 15, 126, -17],
+    ],
+    elbow: [
+      [0, 0, -1, 0.3],
+      [37, 0, -1, 0.3],
+      [55, 0, -0.55, 1],
+      [72, 0, 0.7, 1],
+      [86, 0, 0.95, 0.8],
+      [96, 0.15, 1, 0.6],
+      [103, 0.3, 1, 0.25],
+    ],
+  };
+
   // Pelvis, facing, inclination, shoulder roll, gaze and head inclination.
-  const tori = track([
+  const tori = approach(aiEntry.tori, [
     [0, -70, 88, 0, -24, 3, 0, 24, 3],
     [16, -70, 87, 0, -24, 3, 0, 24, 3],
     [37, -69, 86, 0, -23, 4, 0, 23, 6],
@@ -107,7 +184,7 @@ Maai.ikkyo = (() => {
     rest(304, -127, 87, -35, 6, 3, 0, 24, 3),
     rest(last, -127, 88, -35, 6, 3, 0, 24, 3),
   ]);
-  const uke = track([
+  const uke = approach(aiEntry.uke, [
     [0, 101, 88, 0, 202, 3, 0, -22, 3],
     [13, 101, 87, 0, 202, 3, 0, -22, 3],
     [26, 71, 79, 0, 202, 5, -2, -22, 7],
@@ -138,7 +215,7 @@ Maai.ikkyo = (() => {
 
   // Flat ankle position, foot direction, heel angle and floor clearance.
   const tFeet = [
-    track([
+    approach(aiEntry.leadFoot, [
       [0, -95, -11, -53, 0, 0],
       [53, -95, -11, -53, 0, 0],
       [65, -56, -19, -34, 10, 7],
@@ -158,7 +235,7 @@ Maai.ikkyo = (() => {
       step(270, -95, 20, 3, 10, 7),
       step(283, -152, -24, -21, 0, 0),
     ]),
-    track([
+    approach(aiEntry.rearFoot, [
       [0, -45, 11, 0, 0, 0],
       [42, -45, 11, 0, 0, 0],
       [48, -24, 27, 6, 4, 4],
@@ -224,7 +301,7 @@ Maai.ikkyo = (() => {
 
   // The receiving arm leads the whole phrase. First, the palm closes on
   // tori's wrist. Then the wrist and elbow become the two shared targets.
-  const contact = track([
+  const contact = approach(aiEntry.palm, [
     [33, -19, 107, 15],
     [41, -19, 107, 15],
     [58, -5, 110, 15],
@@ -240,7 +317,7 @@ Maai.ikkyo = (() => {
     rest(213, -50, 8, 60),
     rest(219, -29, 5, 50),
   ]);
-  const pole = track([
+  const pole = approach(aiEntry.elbow, [
     [0, 0, -1, 0.3],
     [38, 0, -1, 0.3],
     [58, 0, -0.55, 1],
@@ -303,14 +380,29 @@ Maai.ikkyo = (() => {
       i ? s : -s,
     );
   }
-  function pose(frame, mirror = false) {
+  // As uke's hand opens, tori turns around the forearm. Keep the two
+  // palms on opposite sides of the contact instead of passing through it.
+  const receive = track([
+    [42, 0, -4, 0],
+    [49, 2.1, -4, -3.3],
+    [54, 3, -3, -4],
+    [61, 3, -2, -4],
+  ]);
+  const take = track([
+    [65, 3, 0, -4],
+    [82, 2, 2, -4],
+    [96, 0, 3, -4],
+    [111, -3, 4, -2],
+  ]);
+  function pose(frame, mirror = false, ai = false) {
     const f = clamp(frame, 0, last);
+    const reflected = ai ? !mirror : mirror;
     const t = body(
-      tori(f),
-      tFeet.map((fn) => foot(fn(f))),
+      tori(f, ai),
+      tFeet.map((fn) => foot(fn(f, ai))),
     );
     const u = body(
-      uke(f),
+      uke(f, ai),
       uFeet.map((fn) => foot(fn(f))),
       72 * ramp(f, 126, 150) * (1 - ramp(f, 196, 219)),
     );
@@ -318,12 +410,14 @@ Maai.ikkyo = (() => {
     // before rising. Release the anchor as the weight reaches the sole.
     plantKnee(t.legs[1], toriKnee, ramp(f, 204, 216) * (1 - ramp(f, 237, 245)));
     plantKnee(u.legs[1], ukeKnee, ramp(f, 230, 238) * (1 - ramp(f, 263, 272)));
-    const grip = ramp(f, 30, 35) * (1 - ramp(f, 86, 95));
-    const hold = ramp(f, 80, 86) * (1 - ramp(f, 187, 201));
-    const control = ramp(f, 86, 101) * (1 - ramp(f, 189, 204));
+    const transfer = ramp(f, 56, 64);
+    const grip = ramp(f, 30, 35) * (1 - (ai ? transfer : ramp(f, 86, 95)));
+    const hold = (ai ? transfer : ramp(f, 80, 86)) * (1 - ramp(f, 187, 201));
+    const control =
+      (ai ? ramp(f, 43, 59) : ramp(f, 86, 101)) * (1 - ramp(f, 189, 204));
     const engaged = ramp(f, 22, 33) * (1 - ramp(f, 219, 241));
-    const uPalm = lerp(guard(u, 0, [45, -30, -15]), contact(f), engaged);
-    const active = arm(u, 0, uPalm, pole(f), grip);
+    const uPalm = lerp(guard(u, 0, [45, -30, -15]), contact(f, ai), engaged);
+    const active = arm(u, 0, uPalm, pole(f, ai), grip);
     const hand = lerp(
       guard(u, 1, free(f)),
       support(f),
@@ -343,25 +437,41 @@ Maai.ikkyo = (() => {
         ramp(f, 196, 209) * (1 - ramp(f, 217, 225)),
       forward,
     );
-    const catchPoint = add(active.wrist, [-3, 4, -2]);
     const direct = add(active.elbow, unit(roll(f)), 11);
-    const connect = add(
-      lerp([-19, 107, 15], active.palm, ramp(f, 32, 33)),
-      up,
-      -4,
-    );
     const out = add(mul(t.basis.right, 0.55), [0, -1, 0]);
-    const bent = bend(t.shoulders[1], connect, out, 32, 27);
+    const left = add(mul(t.basis.right, -0.55), [0, -1, 0]);
+    // Once both controls are established, the free positions only
+    // influence the release. Both variants return to the same guard.
+    const crossed = ai && transfer < 1;
+    const start = lerp(contact(33, crossed), active.palm, ramp(f, 32, 33));
+    const connect = crossed ? add(start, receive(f)) : add(start, up, -4);
+    const bent = bend(
+      t.shoulders[crossed ? 0 : 1],
+      connect,
+      crossed ? left : out,
+      32,
+      27,
+    );
     const palm = add(connect, unit(sub(connect, bent)), 7);
-    const lead = lerp(palm, guard(t, 1, [46, -30, -6]), ramp(f, 163, 193));
-    const strike = lerp(guard(t, 0, [31, -41, 2]), atemi(f), ramp(f, 37, 47));
-    const cut = lerp(strike, add(active.elbow, [-4, 10, -3]), ramp(f, 60, 70));
-    const guide = lerp(
-      lerp(cut, guard(t, 0, [31, -41, 2]), ramp(f, 150, 180)),
+    let lead, guide;
+    if (crossed) {
+      // The receiving hand takes the same wrist as the other hand
+      // reaches under the elbow. Both hands rise with the step.
+      lead = guard(t, 1, [31, -41, 2]);
+      guide = palm;
+    } else {
+      lead = palm;
+      const strike = lerp(guard(t, 0, [31, -41, 2]), atemi(f), ramp(f, 37, 47));
+      guide = lerp(strike, add(active.elbow, [-4, 10, -3]), ramp(f, 60, 70));
+    }
+    lead = lerp(lead, guard(t, 1, [46, -30, -6]), ramp(f, 163, 193));
+    const catchPoint = add(active.wrist, ai ? take(f) : [-3, 4, -2]);
+    guide = lerp(
+      lerp(guide, guard(t, 0, [31, -41, 2]), ramp(f, 150, 180)),
       catchPoint,
       hold,
     );
-    arm(t, 0, guide, add(mul(t.basis.right, -0.55), [0, -1, 0]), hold);
+    arm(t, 0, guide, left, hold);
     arm(
       t,
       1,
@@ -370,14 +480,17 @@ Maai.ikkyo = (() => {
       0.5 * control,
     );
     return {
-      t: mirror ? reflect(t) : t,
-      u: mirror ? reflect(u) : u,
+      t: reflected ? reflect(t) : t,
+      u: reflected ? reflect(u) : u,
+      toriSide: mirror ? 0 : 1,
+      ukeSide: reflected ? 1 : 0,
       mirror,
+      ai,
       frame: f,
       grip,
       hold,
       control,
     };
   }
-  return { fps, last, phases, pose, entry, contacts };
+  return { fps, last, phases, aiPhases, pose, entry, contacts };
 })();
