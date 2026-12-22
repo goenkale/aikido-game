@@ -19,7 +19,9 @@ for (const name of [
 ])
   require("../src/" + name + ".js");
 
-const { pose, phases, last, fps } = Maai.ikkyo;
+const { pose, last, fps } = Maai.ikkyo;
+const ai = process.argv.includes("--ai");
+const { phases, hanmi, views } = new Maai.study.Study(false, ai);
 const { pens, surface } = Maai.pixel;
 const { text, icon, diamond, gold, ivory, soft, ink } = Maai.ui;
 const canvas = surface(400, 225);
@@ -32,8 +34,16 @@ const { pad } = Maai.study;
 // First run with a fixed view, then reverse angle for the hand-off and
 // overhead for the pin. The third take uses the opposite wrist.
 function take(pass, f) {
-  if (pass === 0) return ["Oblicua", 203, 22, 0];
-  if (pass === 2) return ["Lado opuesto", 203, 22, 0];
+  if (pass === 0 || pass === 2) return [...views[0], 0];
+  if (ai) {
+    if (f < 20) return [...views[3], 0];
+    if (f < 65) return ["Agarre", 196, 25, 1];
+    if (f < 91) return ["Codo", 180, 12, 1];
+    if (f < 112) return ["Giro", 330, 28, 1];
+    if (f < 154) return [...views[0], 0];
+    if (f < 225) return [...views[3], 0];
+    return ["Salida", 40, 23, 0];
+  }
   if (f < 20) return ["Perfil", 0, 10, 0];
   if (f < 65) return ["Manos", 0, 14, 1];
   if (f < 91) return ["Corte", 330, 52, 1];
@@ -45,7 +55,7 @@ function take(pass, f) {
 
 function picture(pass, f) {
   const [label, yaw, pitch, zoom] = take(pass, f);
-  const a = pose(f, pass === 2);
+  const a = pose(f, pass === 2, ai);
   Maai.tatami.scene(source, a, Maai.tatami.camera(a, yaw, pitch, zoom));
   p.ctx.drawImage(layer, -107, -13);
   const phase = phases.findLastIndex((ph) => ph.start <= f);
@@ -55,7 +65,7 @@ function picture(pass, f) {
   box(0, 17, 400, 1, "#965054");
   icon(p, "lotus", 15, 9, gold);
   text(p, "IKKYO OMOTE", 31, 5, ivory, "left", 2, 1);
-  text(p, "Katatedori · Gyaku hanmi", 137, 5, gold);
+  text(p, "Katatedori · " + hanmi, 137, 5, gold);
   text(
     p,
     ["Borrador · 1 / 3", "Revisión · 2 / 3", "Espejo · 3 / 3"][pass],
@@ -81,7 +91,13 @@ function picture(pass, f) {
     text(p, phase + 1 + " · " + current.name, 9, 213, ivory, "left", 1, 1);
     text(
       p,
-      pass === 2 ? "Muñeca izquierda de tori" : "Muñeca derecha de tori",
+      ai
+        ? pass === 2
+          ? "Izquierda con izquierda"
+          : "Derecha con derecha"
+        : pass === 2
+          ? "Muñeca izquierda de tori"
+          : "Muñeca derecha de tori",
       187,
       213,
       soft,
