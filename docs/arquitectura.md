@@ -2,7 +2,7 @@
 
 ## Arranque
 
-`index.html` carga scripts clásicos en orden dentro del espacio de nombres `Maai`. La aplicación funciona sin peticiones, paquetes de ejecución ni servidor. `scripts/pack.cjs` integra las mismas fuentes en `MAAI.html`. Editar el original y volver a generar el archivo de distribución. Los dos formatos pueden tener almacenes independientes según el navegador y la ruta.
+`index.html` carga scripts clásicos en orden dentro del espacio de nombres `Maai`. La aplicación funciona sin peticiones, paquetes de ejecución ni servidor. `scripts/pack.cjs` integra las mismas fuentes en `MAAI.html`. Los parámetros `?v=ai1` de los scripts actualizados distinguen las versiones en la caché HTTP. El empaquetador y la prueba local leen el archivo sin el parámetro. Editar el original y volver a generar el archivo de distribución. Los dos formatos pueden tener almacenes independientes según el navegador y la ruta.
 
 | Área | Archivos en src | Responsabilidad |
 | --- | --- | --- |
@@ -52,17 +52,21 @@ En el muelle y el pabellón se muestrea a 24 Hz y se incluyen los cambios de fas
 
 Si la oportunidad aún no existía, se muestra el último instante disponible. El visor no modifica el intento. La comparación toma las dos curvas de luz desde el final de cada pivote y las orienta como en la segunda vuelta. Interpola por la longitud acumulada en el suelo, con una misma velocidad para ambas. El círculo a escala muestra los dos ejes sin compresión. La barra permite buscar una distancia cualquiera. Con movimiento reducido se abre en pausa.
 
-### Laboratorio de Ikkyo
+### Laboratorios de Ikkyo
 
-La acción `ikkyo` de la portada o el fragmento `#ikkyo` al cargar crean una instancia de `Study`. La revisión empieza en pausa. El modo lento de Ajustes selecciona 0,5× como velocidad inicial. El reloj avanza a 30 fotogramas por segundo entre F000 y F324. El modo Por fases se detiene en la siguiente marca aunque un paso de reloj la cruce. Un bucle de fase va desde su inicio hasta el comienzo de la siguiente.
+La portada y los enlaces `#ai-hanmi` y `#ikkyo` crean una instancia de `Study` con las preguntas y los encuadres de Ai hanmi o Gyaku hanmi. La revisión empieza en pausa. En Ai hanmi se puede abrir un fotograma concreto con `#ai-hanmi/F058`. La dirección se actualiza al pausar sin añadir entradas al historial ni incluir comentarios, lado o cámara. Cambiar de enlace respeta una nota abierta, el ensayo y una partida en curso. El modo lento de Ajustes selecciona 0,5× como velocidad inicial. El reloj avanza a 30 fotogramas por segundo entre F000 y F324. El modo Por fases se detiene en la siguiente marca aunque un paso de reloj la cruce. Un bucle de fase va desde su inicio hasta el comienzo de la siguiente.
 
-`pose(frame, mirror)` reconstruye los dos esqueletos sin depender de un estado anterior. X representa la línea inicial de ataque, Y la altura y Z la derecha inicial de tori. La unidad es el centímetro del modelo. Las curvas interpolan objetivos de pelvis, pies y manos. Rodillas y codos se resuelven con longitudes constantes. Durante la incorporación se proyecta la rodilla de apoyo hacia su punto en el tatami. El cambio de lado refleja la geometría e intercambia las extremidades. La cámara ajusta el encuadre general sobre posiciones cercanas a la actual. Al acercarse sigue el antebrazo de uke o el centro de las dos caderas cerca del suelo.
+`pose(frame, mirror, ai = false)` reconstruye los dos esqueletos sin depender de un estado anterior. X representa la línea inicial de ataque, Y la altura y Z la derecha inicial de tori. La unidad es el centímetro del modelo. Las curvas interpolan objetivos de pelvis, pies y manos. Rodillas y codos se resuelven con longitudes constantes. Durante la incorporación se proyecta la rodilla de apoyo hacia su punto en el tatami. El cambio de lado refleja la geometría e intercambia las extremidades. La cámara ajusta el encuadre general sobre posiciones cercanas a la actual. Al acercarse sigue el antebrazo de uke o el centro de las dos caderas cerca del suelo.
 
-La guía Contacto combina el cierre o avance de la mano con la distancia entre centros. Puede mostrar ambas muñecas durante la transferencia. Rastro proyecta los últimos 45 intervalos del brazo de uke desde el ángulo actual. Los apoyos se representan por proximidad al suelo, sin calcular fuerzas. Para ajustar el movimiento hay que editar las pistas de `ikkyo.js`, recorrer ambos lados y comprobar nuevamente las distancias. El dibujo de las prendas puede solaparse en ciertas vistas aunque se cumplan los límites del esqueleto.
+Las pistas de entrada de `aiEntry` sustituyen los intervalos correspondientes antes de interpolar la curva completa. Las poses de referencia se construyen sobre el brazo izquierdo de uke. La reflexión para Ai hanmi permite que, en las dos guardias, tori ofrezca por defecto la derecha. `toriSide` y `ukeSide` identifican las extremidades del agarre inicial y sirven de referencia a los dedos, las guías, la cámara y el aviso de entrada. El visor separa las muestras de cámara y las imágenes de las dos variantes.
+
+En Ai hanmi la mano libre alcanza el codo al elevar el brazo. La mano agarrada toma el control de la muñeca de uke entre F056 y F064. La trayectoria del codo forma un arco continuo hasta el descenso. Desde F123 la pareja comparte el movimiento de Gyaku hanmi para el mismo brazo de uke.
+
+La guía Contacto combina el cierre o avance de la mano con la distancia entre centros. En Gyaku hanmi puede mostrar ambas muñecas durante la transferencia. En Ai hanmi cambia de la muñeca de tori a la de uke en F060. Rastro proyecta los últimos 45 intervalos del brazo de uke desde el ángulo actual. Los apoyos se representan por proximidad al suelo, sin calcular fuerzas. Para ajustar el movimiento hay que editar las pistas de `ikkyo.js`, recorrer ambos lados y comprobar nuevamente las distancias. El dibujo de las prendas puede solaparse en ciertas vistas aunque se cumplan los límites del esqueleto.
 
 El ensayo usa una instancia separada de `Rehearsal`. Las pausas son F037, F064, F108 y F151. La prioridad es respetar el orden de las cuatro entradas y permitir un nuevo intento tras equivocarse. La prueba de una tecla solo está disponible al completar las dos pasadas y acepta la pulsación con el reloj en marcha desde F033 hasta F042, ambos incluidos. Una pulsación mantenida no cuenta de nuevo. Salir del ensayo restaura el visor y elimina ese progreso temporal. El laboratorio no otorga capítulos ni modifica la estructura de `maai.sea.1`.
 
-`maai.ikkyo.notes.1` contiene una lista local por referencia de fotograma, lado, vista, giro, elevación, ampliación y guía. Se comprueban los límites al cargar. El texto se presenta como texto plano. Si falla el guardado se mantiene una copia en memoria y se avisa al instructor. El botón de descarga genera `MAAI-ikkyo-revision.txt` localmente. La aplicación no transmite notas.
+Las notas de Gyaku hanmi siguen en `maai.ikkyo.notes.1`. Ai hanmi usa `maai.ikkyo.ai.notes.1`. Cada lista identifica fotograma, lado, vista, giro, elevación, ampliación y guía. Se comprueban los límites al cargar. El texto se presenta como texto plano. Si falla el guardado se mantiene una copia en memoria y se avisa al instructor. El botón de descarga genera `MAAI-ikkyo-revision.txt` o `MAAI-ikkyo-ai-hanmi.txt` localmente, según el laboratorio abierto. La aplicación no transmite notas.
 
 ## Reproducir las pruebas
 
@@ -88,21 +92,21 @@ diff -qr "$deps/fuentes" "$deps/distribucion"
 
 La variable opcional `MAAI_FRAMES` guarda PNG en un directorio ya creado. La semilla de prueba de Ola libre vale 1604 por defecto y se cambia con `MAAI_SEED`. El juego distribuido usa su propio sorteo. Para trabajar solo el estanque se puede ejecutar `node tests/canvas.cjs --trail`. La integración ejecuta los scripts de entrada y el lienzo con eventos simulados. La composición CSS, la política de audio y los dispositivos de entrada físicos se comprueban por separado.
 
-Para revisar solo las capturas del laboratorio se puede usar `node tests/canvas.cjs --lab`, también con `--standalone`. La prueba opcional de navegador usa Playwright y Chromium. Con el directorio temporal anterior y un Chromium disponible en el sistema, ejecutar lo siguiente.
+Para revisar solo las capturas de ambos laboratorios se puede usar `node tests/canvas.cjs --lab`, también con `--standalone`. La prueba opcional de navegador usa Playwright y Chromium. Con el directorio temporal anterior y un Chromium disponible en el sistema, ejecutar lo siguiente.
 
 ```sh
 npm install --prefix "$deps" playwright@1.62.1
 CHROMIUM=$(command -v chromium) node tests/lab-browser.cjs
 ```
 
-Por defecto el navegador recibe copias locales de `MAAI.html` para teclado e `index.html` con sus scripts para tacto emulado. Definir `MAAI_URL` con una dirección HTTP completa, sin fragmento, para comprobar un servidor real. `MAAI_FRAMES` guarda las capturas de la prueba. Se comprueban también la exportación, restauración y borrado de notas, el acceso denegado al almacenamiento y la salida sin progreso en la campaña.
+Por defecto el navegador recibe copias locales de `MAAI.html` para teclado e `index.html` con sus scripts para tacto emulado. Definir `MAAI_URL` con una dirección HTTP completa, sin fragmento, para comprobar un servidor real. `MAAI_FRAMES` guarda las capturas de la prueba. Se comprueban los enlaces, la separación de las anotaciones, su exportación, restauración y borrado, el acceso denegado al almacenamiento y la salida sin progreso en la campaña.
 
-Para generar una copia de revisión sin audio con Node, el paquete Canvas anterior y FFmpeg, ejecutar desde la raíz en una terminal que admita tuberías binarias.
+Para generar el vídeo de Ai hanmi sin audio con Node, Canvas y FFmpeg, ejecutar desde la raíz en una terminal que admita tuberías binarias. Para Gyaku hanmi, omitir `--ai` y cambiar el nombre del archivo de salida.
 
 ```sh
-node scripts/film.cjs | ffmpeg -f rawvideo -pix_fmt rgba -s 400x225 -framerate 30 -i pipe:0 \
+node scripts/film.cjs --ai | ffmpeg -f rawvideo -pix_fmt rgba -s 400x225 -framerate 30 -i pipe:0 \
   -vf scale=1600:900:flags=neighbor -c:v libx264 -preset fast -crf 15 \
-  -pix_fmt yuv420p -movflags +faststart Ikkyo-Omote.mp4
+  -pix_fmt yuv420p -movflags +faststart Ikkyo-Ai-Hanmi.mp4
 ```
 
 Se generan 2.120 fotogramas. Primero se ve la secuencia a ritmo normal, después la revisión a 0,5× con ocho pausas de tres segundos y por último el otro lado a velocidad normal. Los números de fotograma corresponden al visor.

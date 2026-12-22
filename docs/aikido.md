@@ -52,11 +52,30 @@ En **Otra orilla** el otro costado se define respecto al eje de llegada de uke. 
 
 ## Katatedori Ikkyo Omote
 
-**Borrador pendiente de revisión por el instructor.** La variante elegida para esta prueba es *gyaku hanmi katate dori* de pie. Tori es la figura de blanco. Uke, de azul, se acerca y cierra su mano izquierda sobre la muñeca derecha de tori. La propuesta muestra a la mano libre de tori tomando la muñeca de uke y a la mano liberada acompañando el codo. La otra lateralidad invierte las referencias anatómicas.
+**Dos borradores para revisión por el instructor.** Tori lleva la chaqueta blanca y uke la azul. En la primera vista tori ofrece la muñeca derecha. La tecla **L** cambia el lado de los dos participantes. Cada laboratorio propone una entrada distinta.
 
-El [programa de cinto negro del Departamento de Aikido de la RFEJYDA](https://www.rfejudo.com/documentos/efn/programas/Programa-cinto-negro-1%C2%BA-a-6%C2%BA-Dan-de-Aikido.pdf) distingue las guardias y agarres en las páginas 6 y 7. La página 35 incluye Ikkyo Omote y Ura desde *ai hanmi* y *gyaku hanmi katate dori*. La lámina de la página 17 ilustra el principio de control a través del brazo en Ikkyo o *ude osae*. Su alcance es general. La elección del cambio de manos, el recorrido de los pies y el detalle del control son hipótesis propias de esta animación.
+El [programa de cinto negro del Departamento de Aikido de la RFEJYDA](https://www.rfejudo.com/documentos/efn/programas/Programa-cinto-negro-1%C2%BA-a-6%C2%BA-Dan-de-Aikido.pdf) distingue las guardias y agarres en las páginas 6 y 7. La página 35 incluye Ikkyo Omote y Ura desde *ai hanmi* y *gyaku hanmi katate dori*. La lámina de la página 17 ilustra el principio de control a través del brazo en Ikkyo o *ude osae*. Su alcance es general. El recorrido concreto de las manos y los pies, el momento del relevo y el detalle del control son propuestas de animación que debe valorar el instructor.
 
 Las páginas 30 y 31 explican el solapamiento de las fases y la continuidad de la atención después del control. Los ocho nombres del visor dividen el tiempo para poder localizar una corrección. La entrada y el desequilibrio pueden empezar antes de la marca correspondiente y mantenerse durante el movimiento siguiente.
+
+### [Ai hanmi](https://goenkale.github.io/aikido-game/#ai-hanmi)
+
+Ambos adelantan el pie del mismo lado. Uke toma con su derecha la muñeca derecha de tori. En este borrador tori eleva la mano agarrada mientras da un paso con el pie que estaba atrás. La otra mano llega al codo. La mano que recibía el agarre pasa a controlar la muñeca de uke. Conviene revisar especialmente la dirección de la entrada y el instante de ese cambio.
+
+| Marca a 30 fps | Observación que interesa contrastar |
+| --- | --- |
+| F000 · Kamae | En vista cenital y con Apoyos, comprobar distancia, pie adelantado y línea de encuentro. |
+| F037 · Katatedori | Ver el agarre cruzado de derecha a derecha. Pulsar L para comprobar izquierda con izquierda. |
+| F058 · Irimi | Revisar el paso y la elevación de la mano agarrada. En Perfil, con Manos y Contacto, seguir cómo llega la mano libre al codo. |
+| F075 · Kuzushi | Observar el cambio de equilibrio y la relación entre muñeca, codo y hombro. Para revisar el relevo, retroceder a F056 y avanzar hasta F064. |
+| F099 · Ikkyo | Seguir cómo guía la cadera el giro de uke y en qué momento empieza el descenso. Contrastar la vista general con Rastro. |
+| F134 · Descenso | Ver el orden en que llegan al suelo la mano libre y las rodillas. |
+| F173 · Osae | Comparar en la vista cenital el brazo controlado y la posición de las rodillas de tori. |
+| F266 · Zanshin | Revisar la distancia y la atención al soltar el brazo y recuperar la postura. |
+
+### [Gyaku hanmi](https://goenkale.github.io/aikido-game/#ikkyo)
+
+Uke cierra su mano izquierda sobre la muñeca derecha de tori. La mano libre de tori inicia el atemi y el corte, toma la muñeca de uke y deja que la mano liberada acompañe el codo. La primera revisión del instructor confirmó el agarre de F037. Queda pendiente retomar el resto de esta variante.
 
 | Marca a 30 fps | Observación que interesa contrastar |
 | --- | --- |
@@ -68,5 +87,7 @@ Las páginas 30 y 31 explican el solapamiento de las fases y la continuidad de l
 | F134 · Descenso | Continuidad del contacto y sucesión de apoyos de uke y tori. |
 | F173 · Osae | Relación del brazo con el hombro, posición de las rodillas y espacio entre ambos cuerpos. Comparar la vista cenital y la oblicua. |
 | F266 · Zanshin | Momento de liberar el contacto, recuperación de la base, espacio y orientación final de ambos. |
+
+### Anotaciones en ambos laboratorios
 
 Para registrar una corrección basta con elegir el lado y el fotograma y pulsar **Anotar**. Es útil indicar qué figura o mano se debe seguir, qué se ve y qué tendría que ocurrir antes o después. Las etiquetas muestran proximidad geométrica. El juego no mide presión, reparto de carga, dolor, estabilidad ni seguridad articular. El ensayo comprueba si el jugador recuerda una secuencia y reconoce una señal visual. El margen de diez fotogramas para pulsar 1 es una decisión de juego. La validación técnica corresponde al instructor.

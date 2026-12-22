@@ -52,7 +52,7 @@ En cada parada se compara solo la longitud de la curva de la luz tras el pivote.
 
 ### Ikkyo Omote · De observar a elegir cuándo entrar
 
-El laboratorio ensaya una sola técnica desde katatedori antes de ampliar el repertorio. La unidad que debe poder corregir el instructor es la relación de dos cuerpos en un instante. Una observación guarda también el lado y el punto de vista. Así se puede comparar la misma transición de manos desde el perfil y desde arriba sin cambiar el tiempo.
+Los dos laboratorios exploran una sola técnica desde katatedori. Ai hanmi y gyaku hanmi conservan el mismo ritmo y las mismas marcas para poder comparar el agarre y sus consecuencias en la entrada. Cambiar el lado con L invierte a ambos participantes dentro de la variante elegida. Elegir otra guardia desde la portada cambia la relación entre ellos, el recorrido de los pies y el trabajo de la mano libre. La unidad que debe poder corregir el instructor es la relación de dos cuerpos en un instante. Una observación guarda también el lado y el punto de vista. Así se puede comparar la misma transición de manos desde el perfil y desde arriba sin cambiar el tiempo.
 
 La primera pasada liga cuatro decisiones a movimientos visibles. La segunda retira el aviso de la tecla y conserva las pausas. La última abre un intervalo breve para reconocer el agarre y ejecutar la secuencia completa con 1. La flecha derecha es una convención de la secuencia para ambos lados. El ensayo se puede repetir a ritmo lento y no modifica los logros de la campaña.
 

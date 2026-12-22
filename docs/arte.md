@@ -36,12 +36,16 @@ Las imágenes de esta carpeta se obtienen directamente del juego con `tests/canv
 | estela.png | garden-3-2 |
 | curvas.png | compare3 |
 
-## Laboratorio de Ikkyo
+## Laboratorios de Ikkyo
 
-![Ampliación de las manos con las dos referencias de uke](ikkyo-detail.png)
+![Ai hanmi. La mano libre de tori alcanza el codo en F058](ai-detail.png)
+
+En Ai hanmi la vista oblicua inicial sitúa a tori a la izquierda. Perfil muestra desde el lado opuesto la mano que llega al codo. Las vistas de Gyaku hanmi conservan su orientación original. Al cambiar de lado se invierten las referencias anatómicas, con la misma iluminación y las letras en su sitio.
+
+![Gyaku hanmi. Detalle del contacto durante el corte](ikkyo-detail.png)
 
 La pareja se construye a partir de secciones de volumen originales que siguen el esqueleto en el espacio. Los pliegues alternos del hakama, el cruce de la chaqueta, las costuras de las mangas y los dedos se dibujan en la resolución lógica del juego. Un búfer de profundidad decide qué queda por delante según el ángulo. Esto permite cambiar de lado sin invertir la letra ni la iluminación. La pregunta de cada fase y los controles quedan fuera de la escena.
 
 El fondo del pabellón está pintado en el plano de la imagen. Las juntas del tatami, las sombras de los apoyos y los pétalos se proyectan con la cámara. Se mantiene la paleta del juego para reconocer a tori por el lazo y la chaqueta clara y a uke por el azul. Las guías de apoyo diferencian tori en oro y uke en verde, con D e I para los pies. En Contacto y Rastro, el oro sigue la muñeca y el verde el codo.
 
-Las figuras, ropa, animación y escenario se generan con código del proyecto. El programa federativo se consultó para el vocabulario y la comparación técnica descrita en [Aikido](aikido.md#katatedori-ikkyo-omote). No se incluyen sus ilustraciones. Los PNG `ikkyo.png` y `ikkyo-detail.png` provienen de las capturas `ikkyo` e `ikkyo-detail` de la misma prueba gráfica. La copia de vídeo usa estas mismas poses, la fuente del juego y tres pasadas de cámara reproducibles con `scripts/film.cjs`.
+Las figuras, ropa, animación y escenario se generan con código del proyecto. El programa federativo se consultó para el vocabulario y la comparación técnica descrita en [Aikido](aikido.md#katatedori-ikkyo-omote). No se incluyen sus ilustraciones. Los PNG `ai-hanmi.png` y `ai-detail.png` proceden de `ai-kuzushi` y `ai-detail` en la prueba gráfica. Se conservan `ikkyo.png` e `ikkyo-detail.png` de Gyaku hanmi. La copia de vídeo usa estas mismas poses, la fuente del juego y tres pasadas de cámara reproducibles con `scripts/film.cjs`.

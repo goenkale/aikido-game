@@ -1,12 +1,13 @@
-# Estado · 21 de diciembre de 2026
+# Estado · 22 de diciembre de 2026
 
-**MAAI · Entre mareas** incorpora un [laboratorio experimental](https://goenkale.github.io/aikido-game/#ikkyo) en la rama `main` de [goenkale/aikido-game](https://github.com/goenkale/aikido-game), a partir de `4ad2b44` de `main`. [MAAI.html](../MAAI.html) es el juego completo en un archivo. [index.html](../index.html) carga las mismas fuentes sin empaquetar. Leer primero [AGENTS.md](../AGENTS.md). Para jugar, ver la [guía](../README.md). Para reconstruir y probar, seguir [arquitectura](arquitectura.md).
+**MAAI · Entre mareas** incluye dos laboratorios experimentales de Ikkyo Omote en [goenkale/aikido-game](https://github.com/goenkale/aikido-game). El trabajo actual se centra en [Ai hanmi](https://goenkale.github.io/aikido-game/#ai-hanmi). Se conserva la animación de [Gyaku hanmi](https://goenkale.github.io/aikido-game/#ikkyo) de `d306c1f`. [MAAI.html](../MAAI.html) es el juego completo en un archivo. [index.html](../index.html) carga las mismas fuentes sin empaquetar. Leer primero [AGENTS.md](../AGENTS.md). Para jugar, ver la [guía](../README.md). Para reconstruir y probar, seguir [arquitectura](arquitectura.md).
 
 ## Qué se puede jugar
 
 | Escena | Qué decide el jugador | Acceso |
 | --- | --- | --- |
-| Katatedori Ikkyo Omote | Revisar un movimiento con dos lateralidades, ocho fases, cámara libre y notas. Ensayar cuatro acciones y, tras repetirlas de memoria, una entrada con la tecla 1. | Ikkyo Omote · Lab en la portada o abrir con `#ikkyo` |
+| Ai hanmi · Ikkyo Omote | Revisar el agarre cruzado, el paso, la elevación y el giro. Ensayar cuatro acciones y, tras repetirlas de memoria, una entrada con la tecla 1. | Ai hanmi en la portada o abrir con `#ai-hanmi` |
+| Gyaku hanmi · Ikkyo Omote | Revisar el agarre, el atemi, el corte y el relevo de manos. Conserva su ensayo y sus notas. | Gyaku hanmi en la portada o abrir con `#ikkyo` |
 | Muelle | Como tori, cambia la distancia, entra y acompaña el giro. Tres capítulos y 15 encuentros. El final muestra el saludo y la bahía iluminada. | Comenzar |
 | El eco | Como uke, corrige el paso para mantener el contacto durante cinco tramos. | Portada |
 | Dos aguas | El momento de pisar el reflejo provoca una pausa o una aceleración. Se necesitan ambos ritmos para cada par de faroles. | Al completar la campaña |
@@ -20,20 +21,23 @@ Hay controles de teclado y de puntero, ayuda adaptable, ritmo lento, movimiento 
 
 ## Revisión del instructor pendiente
 
-El laboratorio parte de *gyaku hanmi* y conserva las dos lateralidades. En **Contacto** se pueden ver las dos muñecas durante la transferencia. La guía **Apoyos** ayuda a examinar el descenso y la incorporación. La animación es un borrador de 10,8 segundos y el ejercicio de memoria se reinicia al salir del ensayo. Los [ocho puntos de revisión](aikido.md#katatedori-ikkyo-omote) están disponibles en el visor. La descarga de notas identifica cada fotograma y su cámara.
+En **Ai hanmi**, revisar primero el [agarre en F037](https://goenkale.github.io/aikido-game/#ai-hanmi/F037), el [paso y la elevación en F058](https://goenkale.github.io/aikido-game/#ai-hanmi/F058), el [desequilibrio en F075](https://goenkale.github.io/aikido-game/#ai-hanmi/F075) y el [giro en F099](https://goenkale.github.io/aikido-game/#ai-hanmi/F099). Uke toma con la derecha la muñeca derecha de tori. Con L se revisa el lado izquierdo. La vista Perfil con Manos y Contacto permite ver cómo la mano libre alcanza el codo.
 
-La próxima revisión debe recoger las observaciones del instructor y ajustar esta técnica antes de extenderla. El desbloqueo persistente y el uso de 1 en la campaña quedan pendientes de esa validación. El estado de la campaña anterior sigue siendo compatible.
+Los dos visores ofrecen [ocho marcas](aikido.md#katatedori-ikkyo-omote), velocidad reducida, cámara libre y guías. Cada movimiento dura 10,8 segundos. El ensayo se reinicia al volver al visor. Las notas se guardan por separado y la descarga de Ai hanmi se llama `MAAI-ikkyo-ai-hanmi.txt`.
+
+La próxima revisión debe recoger las observaciones del instructor sobre Ai hanmi. La revisión de Gyaku hanmi queda en pausa. El desbloqueo persistente y el uso de 1 en la campaña quedan pendientes de esa validación. El estado de la campaña anterior sigue siendo compatible.
 
 ## Verificación de esta entrega
 
-- Pasaron **76 pruebas** con Node 24.22.3. Cubren las reglas, el cambio de lado y ritmo, las ayudas, la compatibilidad con partidas anteriores, la pausa, las repeticiones, el guardado y las llamadas a un doble de Web Audio. La comprobación de audio detecta parámetros inválidos, fuentes sin fin y fallos al silenciar.
+- Pasaron **82 pruebas** con Node 24.22.3. Cubren las reglas, el cambio de lado y ritmo, las ayudas, la compatibilidad con partidas anteriores, la pausa, las repeticiones, el guardado y las llamadas a un doble de Web Audio. La comprobación de audio detecta parámetros inválidos, fuentes sin fin y fallos al silenciar.
 - Se muestrearon los esqueletos a intervalos de un cuarto de fotograma para comprobar las longitudes de los segmentos, las alturas, los apoyos y la continuidad. Se comprobaron también ambas lateralidades, el relevo de manos, el espacio respecto al brazo de uke, la recuperación sobre una rodilla, las pausas, los bucles y los límites de la ventana de entrada.
-- En Chromium 156 con Playwright 1.62.1 se abrió la edición autónoma con teclado y ratón y la edición de fuentes con tacto emulado en horizontal. Se guardó una nota, se recuperó su vista después de recargar, se probó la descarga en escritorio y se comprobó el borrado y su cancelación. Se simuló también el acceso denegado al almacenamiento. En ambas pruebas se completó el ensayo con un error de secuencia, una entrada anticipada, otra tardía y un acierto. Se comprobó el regreso al mismo encuadre y que el ensayo no escribiera en la partida. Se repitió el recorrido de teclado y tacto contra el archivo autónomo servido por HTTP.
-- Se ejecutaron las dos ediciones en Node con Canvas 2D real mediante `@napi-rs/canvas` 0.1.100, eventos de navegador simulados y reloj controlado. Se completaron la campaña y despedida, Dos aguas, El eco, La ola, Ola libre, La estela y Otra orilla. También se recorrió la comparación. Los 87 fotogramas de prueba de las dos ediciones fueron idénticos con la misma semilla. Se inspeccionaron escenas, controles, caídas, errores y repeticiones. [Arte](arte.md) registra el origen de las capturas.
+- Se compararon 2.594 poses de Gyaku hanmi con `d306c1f`, incluyendo sus contactos en ambos lados. Coincidieron todos los valores anteriores y las siete capturas del laboratorio. En Ai hanmi se verificó la continuidad del agarre, el arco del codo y la coincidencia del movimiento a partir de F123 para el mismo brazo de uke. La prueba de cámara recorre las cuatro vistas y ambas lateralidades.
+- En Chromium 156 con Playwright 1.62.1 se abrió la edición autónoma con teclado y ratón y la edición de fuentes con tacto emulado en horizontal. Se guardó una nota, se recuperó su vista después de recargar, se probó la descarga en escritorio y se comprobó el borrado y su cancelación. Al cambiar de laboratorio se comprobó la separación de los comentarios tanto en el almacenamiento local como en memoria si se denegaba el acceso. También se abrieron enlaces a las ocho marcas de Ai hanmi. En los dos laboratorios se completó el ensayo con un error de secuencia, una entrada anticipada, otra tardía y un acierto. Se comprobó el regreso al mismo encuadre y que el ensayo no escribiera en la partida. Se comprobó que la navegación entre enlaces respeta una nota en edición.
+- Se ejecutaron las dos ediciones en Node con Canvas 2D real mediante `@napi-rs/canvas` 0.1.100, eventos de navegador simulados y reloj controlado. Se completaron la campaña y despedida, Dos aguas, El eco, La ola, Ola libre, La estela y Otra orilla. También se recorrió la comparación. Los 96 fotogramas de prueba de las dos ediciones fueron idénticos con la misma semilla. Se inspeccionaron escenas, controles, caídas, errores y repeticiones. [Arte](arte.md) registra el origen de las capturas.
 - La integración lee los píxeles de los hakama para medir la separación en la campaña, la flecha de las manos y el destello de apoyo en Ola libre y el centro de la flor encendida en el estanque. En la versión de partida se probó también la edición autónoma con otra secuencia de Ola libre, con semilla 4447.
 - El estanque se completó con teclado y destinos de puntero, desde ambas orientaciones y a dos ritmos, a 20, 30, 60 y 120 Hz. Otra prueba recorre las 32 combinaciones de costados con tres vueltas por combinación, 480 recorridos en total, variando el intervalo entre fotogramas. Comprueba que cada vuelta invierte el costado anterior.
 - En la primera pareja de Dos aguas, a 120 pasos por segundo y ritmo normal, pisar el reflejo al inicio abrió la entrada a los 2,633 s. Esperar la aceleración y después caminar al centro la abrió a los 1,625 s. Son tiempos de la simulación.
-- El vídeo de revisión generado con `scripts/film.cjs` y FFmpeg se decodificó completo. Tiene 2.120 fotogramas a 30 fps en 1600 × 900. Se inspeccionaron las pausas, el plano de manos, la vista cenital y el cambio de lateralidad.
+- El vídeo de revisión de Ai hanmi generado con `node scripts/film.cjs --ai` y FFmpeg se decodificó completo. Tiene 2.120 fotogramas a 30 fps en 1600 × 900. Se inspeccionaron las pausas, el plano de manos, la vista cenital y el cambio de lateralidad.
 - `node scripts/pack.cjs --check` comprueba la igualdad de las fuentes y el archivo autónomo. Tras cualquier edición del juego, regenerar el archivo y repetir las pruebas.
 
 ## Límites y prioridades
@@ -70,9 +74,12 @@ La próxima revisión debe recoger las observaciones del instructor y ajustar es
 | 208dff4 | Recuperación de ambos sobre una rodilla |
 | 5ddd206 | Etiquetas de contacto, medida de entrada y pruebas de navegador |
 | ba57e34 | Generador de vídeo para revisión |
+| d306c1f | Primera revisión de Gyaku hanmi a partir de las notas del instructor |
+| 55eea7a | Laboratorio de Ai hanmi, enlaces a fotogramas, anotaciones independientes y pruebas |
+| f547fbe | Grabación de la revisión de Ai hanmi |
 
-Para continuar, recoger las correcciones del instructor sobre la versión publicada. Volver a generar `MAAI.html` y el vídeo de revisión al cambiar la coreografía.
+Para continuar, recoger las correcciones del instructor sobre Ai hanmi. Volver a generar `MAAI.html` y el vídeo de revisión al cambiar la coreografía.
 
 ## Primera revisión del instructor
 
-El instructor confirmó el agarre de F037 para gyaku hanmi. La primera revisión conserva ese agarre e incorpora el atemi, el corte descendente y el relevo posterior de manos. Quedan por validar la dirección del codo y la orientación de la cadera durante el giro. Ai hanmi requiere otro agarre y sigue fuera del piloto.
+El instructor confirmó el agarre de F037 para gyaku hanmi. La primera revisión conserva ese agarre e incorpora el atemi, el corte descendente y el relevo posterior de manos. Quedan por validar la dirección del codo y la orientación de la cadera durante el giro. La validación de F037 corresponde solo a Gyaku hanmi. La propuesta de Ai hanmi está pendiente de revisión completa.
